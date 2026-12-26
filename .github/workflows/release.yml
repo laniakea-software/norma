@@ -1,0 +1,107 @@
+name: Release
+
+# Cut a GitHub release with distributable builds for all platforms.
+# Triggered by the `v*` tag created by `bin/release <version>`.
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  # Gate the release on the full lint + test suite. Reuses the same CI
+  # definition as the PR/main workflows, so a release cannot be cut unless
+  # everything is green on the tagged commit.
+  checks:
+    name: Checks
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: Build (${{ matrix.platform }})
+    needs: checks
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows
+            os: windows-latest
+            # Build only the main app binary; any dev-only bins must not be
+            # bundled into releases.
+            args: '-- --bin norma'
+          - platform: macos
+            os: macos-latest
+            args: '--target universal-apple-darwin -- --bin norma'
+          - platform: linux
+            os: ubuntu-22.04
+            args: '-- --bin norma'
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Read .tool-versions
+        id: read
+        # The matrix includes Windows, whose default shell is PowerShell; force
+        # bash so the loop below works on every runner OS.
+        shell: bash
+        run: |
+          while read -r tool version; do
+            echo "$tool=$version" >> "$GITHUB_OUTPUT"
+          done < .tool-versions
+
+      - name: Set up Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: ${{ steps.read.outputs.nodejs }}
+          cache: npm
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ steps.read.outputs.rust }}
+
+      - name: Add macOS universal target
+        if: matrix.platform == 'macos'
+        # universal-apple-darwin is a rustup virtual target that needs both the
+        # arm64 and x86_64 Apple targets installed; add them explicitly.
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - name: Install Linux system dependencies
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libxdo-dev \
+            libssl-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libglib2.0-dev
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install frontend deps
+        run: npm ci
+
+      - name: Build and publish release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: 'Norma ${{ github.ref_name }}'
+          releaseBody: |
+            See the assets below to download and install this version of Norma.
+
+            Norma is licensed under the [GNU Affero General Public License v3.0](LICENSE).
+          releaseDraft: false
+          # A tag with a prerelease suffix (e.g. v0.2.0-beta.1) is a prerelease;
+          # stable tags (e.g. v0.2.0) are full releases.
+          releasePreRelease: ${{ contains(github.ref_name, '-') }}
+          args: ${{ matrix.args }}

@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Build Norma. Defaults to a full distributable build; pass a layer name to build
+# one side only.
+set -euo pipefail
+
+# Resolve the repo root (parent of this script's directory).
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+usage() {
+  cat <<'EOF'
+Usage: bin/build [layer]
+
+Build Norma. With no arguments, produces a full distributable app for the current OS.
+
+Layers:
+  frontend  Typecheck and build the frontend only (tsc + vite build)
+  backend   Build the Rust backend only (cargo build)
+
+Options:
+  -h, --help  Show this help
+EOF
+}
+
+if [ "$#" -gt 1 ]; then
+  echo "Error: at most one layer may be given" >&2
+  usage >&2
+  exit 2
+fi
+
+case "${1:-}" in
+  "") uv run bin/gen-api; exec npm run tauri build ;;
+  frontend) uv run bin/gen-api; exec npm run build ;;
+  backend) uv run bin/gen-api; exec cargo build ;;
+  -h|--help) usage; exit 0 ;;
+  *) echo "Unknown layer: $1" >&2; usage >&2; exit 2 ;;
+esac

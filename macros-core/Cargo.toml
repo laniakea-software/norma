@@ -1,0 +1,10 @@
+[package]
+name = "norma-macros-core"
+version = "0.1.0"
+edition = "2021"
+description = "Shared expansion logic for the command proc macros"
+
+[dependencies]
+syn = { version = "2", features = ["full"] }
+quote = "1"
+proc-macro2 = "1"

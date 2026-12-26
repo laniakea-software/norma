@@ -1,0 +1,26 @@
+[project]
+name = "norma"
+version = "0.1.0"
+description = "Local-first desktop app skeleton (Tauri 2 + React + Rust + SQLite)"
+requires-python = ">=3.14"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "jinja2>=3.1",
+    "pre-commit>=4.6",
+    "pytest>=9",
+]
+
+[tool.markdownlint-cli2.config]
+MD013 = { line_length = 120, tables = false }
+MD060 = false
+frontMatter = true
+
+[tool.ruff]
+line-length = 120
+indent-width = 4
+
+[tool.ruff.lint]
+# "I" (isort) enables import organization via `ruff check --fix`.
+select = ["I"]

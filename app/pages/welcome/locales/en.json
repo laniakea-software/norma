@@ -1,0 +1,17 @@
+{
+  "title": "Welcome to Norma",
+  "description": "A local-first desktop app skeleton — Rust, React, Tauri and SQLite, ready to extend. Replace this page with your own.",
+  "dbFile": "Database file: {{name}}",
+  "backendPending": "Contacting the Rust backend…",
+  "backendOk": "Rust backend reachable — database open: {{open}}, encrypted: {{encrypted}}.",
+  "backendError": "Could not reach the Rust backend (expected when running the frontend alone).",
+  "refresh": "Refresh status",
+  "theme": "Theme preview",
+  "primary": "Primary",
+  "secondary": "Secondary",
+  "outline": "Outline",
+  "destructive": "Destructive",
+  "success": "Success",
+  "warning": "Warning",
+  "danger": "Danger"
+}

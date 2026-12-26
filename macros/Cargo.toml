@@ -1,0 +1,13 @@
+[package]
+name = "norma-macros"
+version = "0.1.0"
+edition = "2021"
+description = "Proc macros for Tauri commands"
+
+[lib]
+proc-macro = true
+
+[dependencies]
+norma-macros-core = { path = "../macros-core" }
+syn = { version = "2", features = ["full"] }
+proc-macro2 = "1"

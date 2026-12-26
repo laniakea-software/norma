@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Set up a fresh clone: install the pinned toolchain (asdf), frontend
+# dependencies (npm), the Python environment (uv), and the pre-commit hooks.
+set -euo pipefail
+
+# Resolve the repo root (parent of this script's directory).
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+if ! command -v asdf >/dev/null 2>&1; then
+  echo "warning: asdf is not installed, cannot install the pinned toolchain." >&2
+  echo "Install asdf (https://asdf-vm.com), then re-run bin/setup." >&2
+  exit 1
+fi
+
+echo "==> Installing pinned toolchain (asdf: nodejs, rust, python, uv)"
+asdf install
+
+echo "==> Installing frontend dependencies (npm)"
+npm install
+
+# Cargo fetches crates on first build anyway; pre-fetch so the first build is faster.
+echo "==> Fetching Rust dependencies (cargo)"
+cargo fetch
+
+echo "==> Creating the Python environment and installing pre-commit (uv)"
+uv sync
+
+echo "==> Installing pre-commit hooks"
+uv run pre-commit install
+
+echo "Setup complete."

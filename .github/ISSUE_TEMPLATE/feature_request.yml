@@ -1,0 +1,46 @@
+name: Feature request / improvement idea
+description: Suggest a new feature, a smarter UX, or an improvement to Norma
+title: "[Idea] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for sharing an idea to improve Norma. Ideas for new features, better UX, and workflow improvements are
+        all welcome.
+
+        To make the idea actionable, focus on the **problem** you're trying to solve rather than just the feature name.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / motivation
+      description: What are you trying to do, and why is it hard or annoying today? Describe the situation and your goal.
+      placeholder: |
+        I want to ... but currently I have to ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed idea
+      description: Your suggested solution or improvement. It doesn't need to be polished — a rough sketch is fine.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Any other ways you've thought of to solve the problem, and why they fall short.
+    validations:
+      required: false
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Screenshots, mockups, or examples from other apps that do this well.
+    validations:
+      required: false

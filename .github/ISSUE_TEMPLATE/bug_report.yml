@@ -1,0 +1,79 @@
+name: Bug report
+description: Report a bug to help improve Norma
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug.
+
+        **Please read this first.** Norma is a local-first app with **no telemetry and no tracking** — we cannot see
+        your data, your logs, or your usage. A bug can only be fixed if it can be reproduced, so a concrete, minimal
+        example is essential. Vague reports ("it crashes sometimes") cannot be acted on.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Describe the bug
+      description: A clear and concise description of what the bug is.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: The exact steps that trigger the bug. Be specific — include the data you entered, the screens you visited, and the order of operations.
+      placeholder: |
+        1. Go to '...'
+        2. Click on '...'
+        3. Enter '...'
+        4. See error
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What did you expect to happen?
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What actually happened instead? Include any error message shown.
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Your setup. This helps us narrow down the cause.
+      placeholder: |
+        - OS: (e.g. macOS 14.5, Windows 11, Ubuntu 24.04)
+        - Norma version: (e.g. 0.1.0)
+        - How installed: (e.g. built from source, packaged app)
+        - Display / scaling: (e.g. Retina, 125% scaling) — if the bug is visual
+    validations:
+      required: true
+
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots / recordings
+      description: If applicable, add screenshots or a screen recording to help explain the problem.
+    validations:
+      required: false
+
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional context
+      description: Anything else that might help — e.g. whether the bug happens on a fresh database or only after specific actions.
+    validations:
+      required: false

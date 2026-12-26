@@ -1,0 +1,160 @@
+@import "tailwindcss";
+
+/* Neutral starter theme. Light and dark values both live in @layer base so they
+   cascade normally (unlayered rules would otherwise override them). @theme maps
+   the tokens to these variables so Tailwind generates utilities. Replace the
+   palette values with your app's own. */
+
+@theme {
+  --font-sans: Inter, Avenir, Helvetica, Arial, sans-serif;
+
+  /* Map theme tokens to the variables below so Tailwind generates utilities */
+  --color-background: var(--color-background);
+  --color-surface: var(--color-surface);
+  --color-surface-hover: var(--color-surface-hover);
+  --color-foreground: var(--color-foreground);
+  --color-muted: var(--color-muted);
+  --color-border: var(--color-border);
+  --color-primary: var(--color-primary);
+  --color-primary-hover: var(--color-primary-hover);
+  --color-primary-foreground: var(--color-primary-foreground);
+  --color-success: var(--color-success);
+  --color-danger: var(--color-danger);
+  --color-warning: var(--color-warning);
+
+  /* shadcn/ui semantic tokens */
+  --color-card: var(--color-card);
+  --color-card-foreground: var(--color-card-foreground);
+  --color-popover: var(--color-popover);
+  --color-popover-foreground: var(--color-popover-foreground);
+  --color-muted-foreground: var(--color-muted-foreground);
+  --color-accent: var(--color-accent);
+  --color-accent-foreground: var(--color-accent-foreground);
+  --color-secondary: var(--color-secondary);
+  --color-secondary-foreground: var(--color-secondary-foreground);
+  --color-destructive: var(--color-destructive);
+  --color-ring: var(--color-ring);
+  --color-input: var(--color-input);
+
+  /* Shapes */
+  --radius-card: 0.75rem;
+  --radius-control: 0.5rem;
+}
+
+@layer base {
+  :root {
+    color: var(--color-foreground);
+    background-color: var(--color-background);
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  /* Light palette (default) — neutral zinc-based starter values */
+  :root {
+    /* Splash background (inlined into index.html at build time) */
+    --splash-background-light: #fafafa;
+
+    /* Surfaces */
+    --color-background: var(--splash-background-light);
+    --color-surface: #ffffff;
+    --color-surface-hover: #f4f4f5;
+
+    /* Text */
+    --color-foreground: #18181b;
+    --color-muted: #71717a;
+
+    /* Lines */
+    --color-border: #e4e4e7;
+
+    /* Accent */
+    --color-primary: #18181b;
+    --color-primary-hover: #3f3f46;
+    --color-primary-foreground: #fafafa;
+
+    /* Semantics */
+    --color-success: #16a34a;
+    --color-danger: #e11d48;
+    --color-warning: #d97706;
+
+    /* shadcn/ui semantic tokens, mapped to the values above */
+    --color-card: var(--color-surface);
+    --color-card-foreground: var(--color-foreground);
+    --color-popover: var(--color-surface);
+    --color-popover-foreground: var(--color-foreground);
+    --color-muted-foreground: var(--color-muted);
+    --color-accent: var(--color-surface-hover);
+    --color-accent-foreground: var(--color-foreground);
+    --color-secondary: var(--color-surface-hover);
+    --color-secondary-foreground: var(--color-foreground);
+    --color-destructive: var(--color-danger);
+    --color-ring: var(--color-primary);
+    --color-input: var(--color-border);
+  }
+
+  /* Dark palette — defined once, referenced by both the explicit dark choice
+     and the OS dark-mode media query. */
+  :root {
+    /* Splash background (inlined into index.html at build time) */
+    --splash-background-dark: #09090b;
+
+    --dark-background: var(--splash-background-dark);
+    --dark-surface: #18181b;
+    --dark-surface-hover: #27272a;
+
+    --dark-foreground: #fafafa;
+    --dark-muted: #a1a1aa;
+
+    --dark-border: #27272a;
+
+    --dark-primary: #fafafa;
+    --dark-primary-hover: #e4e4e7;
+    --dark-primary-foreground: #18181b;
+
+    --dark-success: #34d399;
+    --dark-danger: #fb7185;
+    --dark-warning: #fbbf24;
+  }
+
+  :root[data-theme="dark"] {
+    --color-background: var(--dark-background);
+    --color-surface: var(--dark-surface);
+    --color-surface-hover: var(--dark-surface-hover);
+
+    --color-foreground: var(--dark-foreground);
+    --color-muted: var(--dark-muted);
+
+    --color-border: var(--dark-border);
+
+    --color-primary: var(--dark-primary);
+    --color-primary-hover: var(--dark-primary-hover);
+    --color-primary-foreground: var(--dark-primary-foreground);
+
+    --color-success: var(--dark-success);
+    --color-danger: var(--dark-danger);
+    --color-warning: var(--dark-warning);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --color-background: var(--dark-background);
+      --color-surface: var(--dark-surface);
+      --color-surface-hover: var(--dark-surface-hover);
+
+      --color-foreground: var(--dark-foreground);
+      --color-muted: var(--dark-muted);
+
+      --color-border: var(--dark-border);
+
+      --color-primary: var(--dark-primary);
+      --color-primary-hover: var(--dark-primary-hover);
+      --color-primary-foreground: var(--dark-primary-foreground);
+
+      --color-success: var(--dark-success);
+      --color-danger: var(--dark-danger);
+      --color-warning: var(--dark-warning);
+    }
+  }
+}

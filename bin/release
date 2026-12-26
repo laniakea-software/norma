@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Bump the app version from a single source of truth.
+
+`package.json` is the canonical version. This script updates it and keeps
+`Cargo.toml` in sync. `tauri.conf.json` has no version field -- Tauri
+inherits it from Cargo, and `build.rs` fails the build if the two drift.
+
+Usage: bin/release <version>
+"""
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+from typing import override
+
+ROOT = Path(__file__).resolve().parent.parent
+SEMVER_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$")
+
+
+class Version:
+    """A semver version, compared numerically on major.minor.patch.
+    Prerelease/build suffixes are ignored for ordering.
+    """
+
+    def __init__(self, value: str) -> None:
+        if not SEMVER_RE.match(value):
+            raise ValueError(f"'{value}' is not a valid semver version")
+
+        core = value.split("-", 1)[0].split("+", 1)[0].split(".")
+        self.major: int = int(core[0])
+        self.minor: int = int(core[1])
+        self.patch: int = int(core[2])
+        self.value: str = value
+
+    def __gt__(self, other: Version) -> bool:
+        return (self.major, self.minor, self.patch) > (
+            other.major,
+            other.minor,
+            other.patch,
+        )
+
+    @override
+    def __str__(self) -> str:
+        return self.value
+
+
+def current_version() -> Version:
+    pkg: dict[str, str] = json.loads((ROOT / "package.json").read_text())
+    return Version(pkg["version"])
+
+
+def git(*args: str) -> str:
+    return subprocess.check_output(["git", *args], cwd=ROOT, text=True).strip()
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        prog="bin/release",
+        description=(
+            "Bump the app version from a single source of truth. package.json is canonical; Cargo.toml is kept in sync."
+        ),
+    )
+    parser.add_argument("version", help="new version, e.g. 1.2.3")
+    args = parser.parse_args()
+
+    try:
+        version = Version(args.version)
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
+
+    branch = git("branch", "--show-current")
+    if branch != "main":
+        print(f"Error: releases must be cut from 'main', current branch is '{branch}'", file=sys.stderr)
+        return 2
+
+    current = current_version()
+    if not version > current:
+        print(f"Error: new version '{version}' must be greater than current version '{current}'", file=sys.stderr)
+        return 2
+
+    # Update package.json without creating a git tag or commit.
+    subprocess.run(["npm", "version", str(version), "--no-git-tag-version"], cwd=ROOT, check=True)
+
+    # Update Cargo.toml in place.
+    cargo_toml = ROOT / "Cargo.toml"
+    text = cargo_toml.read_text()
+    text = re.sub(r'^version = ".*"', f'version = "{version}"', text, count=1, flags=re.M)
+    cargo_toml.write_text(text)
+    print(f"Version bumped to {version} in package.json and Cargo.toml.")
+
+    # Commit the version bump and tag the release.
+    git("add", "package.json", "package-lock.json", "Cargo.toml", "Cargo.lock")
+    git("commit", "-m", f"release {version}")
+    git("tag", f"v{version}")
+    print(f"Committed and tagged v{version}.")
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

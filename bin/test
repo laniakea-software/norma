@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Run Norma's test suites. With no arguments, runs every layer. Pass one or more
+# layer names to run only those.
+set -euo pipefail
+
+# Resolve the repo root (parent of this script's directory).
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+usage() {
+  cat <<'EOF'
+Usage: bin/test [layer ...]
+
+Run Norma test suites. With no arguments, runs all of them. Pass one or more
+names to run only those.
+
+Layers:
+  frontend  Frontend tests (tests/app/, Vitest)
+  backend   Rust backend tests (tests/core/, cargo test)
+  scripts   Python tests (tests/bin/, pytest)
+
+Options:
+  -h, --help  Show this help
+EOF
+}
+
+run_frontend() {
+  npm test
+}
+
+run_backend() {
+  cargo test --manifest-path Cargo.toml
+}
+
+run_scripts() {
+  uv run pytest tests/
+}
+
+if [ "$#" -eq 0 ]; then
+  run_frontend
+  run_backend
+  run_scripts
+  exit 0
+fi
+
+for arg in "$@"; do
+  case "$arg" in
+    frontend) run_frontend ;;
+    backend) run_backend ;;
+    scripts) run_scripts ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "Unknown layer: $arg" >&2; usage >&2; exit 2 ;;
+  esac
+done

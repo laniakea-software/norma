@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Start the Norma dev loop (Tauri + Vite hot reload + native window).
+set -euo pipefail
+
+# Resolve the repo root (parent of this script's directory).
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+cd "$ROOT"
+uv run bin/gen-api
+exec npm run tauri dev

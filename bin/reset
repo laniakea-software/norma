@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""Delete Norma's dev config and database files from disk.
+
+This is a dev-only tool. It removes the config file (`app_config_dir()/dev/config.json`) and the database file whose
+path is stored in that config (`db_path`). It never touches production data: the config directory is always resolved to
+the `dev` env subdirectory, and both files must be located before anything is removed.
+
+Usage: bin/reset
+"""
+
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+from typing import Sequence
+
+# Matches Env::Dev.name() in core/env.rs.
+DEV_ENV = "dev"
+# Matches CONFIG_FILE_NAME in core/constants.rs.
+CONFIG_FILE_NAME = "config.json"
+
+
+def app_identifier() -> str:
+    """Read the app identifier from tauri.conf.json (single source of truth)."""
+    tauri_conf = Path(__file__).resolve().parent.parent / "tauri.conf.json"
+    with open(tauri_conf) as f:
+        return json.load(f)["identifier"]
+
+
+def app_config_dir() -> Path:
+    """Resolve the OS app-config directory, mirroring Tauri's app_config_dir()."""
+    if sys.platform == "darwin":
+        base = Path.home() / "Library" / "Application Support"
+    elif os.name == "nt":
+        base = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming"))
+    else:
+        base = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
+    return base / app_identifier()
+
+
+def config_path() -> Path:
+    """The dev config file path: app_config_dir()/dev/config.json."""
+    return app_config_dir() / DEV_ENV / CONFIG_FILE_NAME
+
+
+def locate(config: Path) -> tuple[Path, Path] | None:
+    """Locate the config and database files.
+
+    Returns (config_path, db_path) when both exist and the config is a valid
+    dev config with a `db_path`; otherwise None. Nothing is deleted unless
+    both files are located.
+    """
+    if not config.is_file():
+        return None
+    try:
+        data = json.loads(config.read_text())
+    except json.JSONDecodeError, OSError:
+        return None
+    db = data.get("db_path")
+    if not isinstance(db, str) or not db:
+        return None
+    db_path = Path(db)
+    if not db_path.is_file():
+        return None
+    return config, db_path
+
+
+def confirm(prompt: str) -> bool:
+    """Prompt for explicit approval; only 'y'/'yes' (case-insensitive) approves."""
+    answer = input(f"{prompt} [y/N] ").strip().lower()
+    return answer in ("y", "yes")
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="bin/reset",
+        description="Delete Norma's dev config and database files.",
+    )
+    parser.add_argument(
+        "-y",
+        "--yes",
+        action="store_true",
+        help="skip the confirmation prompt (use with care)",
+    )
+    args = parser.parse_args(argv)
+
+    config = config_path()
+    located = locate(config)
+    if located is None:
+        print(f"No dev config/database found at {config}. Nothing to delete.", file=sys.stderr)
+        return 1
+
+    config_file, db_file = located
+    print(f"Config: {config_file}")
+    print(f"Database: {db_file}")
+
+    if not args.yes and not confirm("Delete these dev files?"):
+        print("Aborted.")
+        return 1
+
+    for path in (config_file, db_file):
+        try:
+            path.unlink()
+        except OSError as e:
+            print(f"Failed to delete {path}: {e}", file=sys.stderr)
+            return 1
+    print("Deleted.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

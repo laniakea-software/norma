@@ -1,0 +1,51 @@
+[package]
+name = "norma"
+version = "0.1.0"
+description = "Local-first desktop app skeleton (Tauri 2 + React + Rust + SQLite)"
+authors = ["Laniakea Software"]
+license = "AGPL-3.0-only"
+edition = "2021"
+# The main app binary is the default so `cargo run` / `tauri dev` don't need an
+# explicit --bin.
+default-run = "norma"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+# The `_lib` suffix may seem redundant but it is necessary
+# to make the lib name unique and wouldn't conflict with the bin name.
+# This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
+name = "norma_lib"
+path = "core/lib.rs"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "norma"
+path = "core/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+serde_json = "1"
+
+[dependencies]
+norma-macros = { path = "macros" }
+tauri = { version = "2", features = ["specta"] }
+tauri-plugin-opener = "2"
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+specta = { version = ">=2.0.0-rc.25", features = ["derive", "chrono"] }
+tauri-specta = { version = ">=2.0.0-rc.25", features = ["derive", "typescript"] }
+specta-typescript = ">=0.0.12"
+argon2 = { version = "0.6", features = ["rand_core"] }
+rand_core = "0.10"
+getrandom = { version = "0.4", features = ["sys_rng"] }
+keyring = "4"
+rusqlite = { version = "0.40", features = ["bundled-sqlcipher-vendored-openssl", "chrono"] }
+refinery = { version = "0.10", features = ["rusqlite", "int8-versions"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
+inventory = "0.3"
+
+[dev-dependencies]
+norma-macros-core = { path = "macros-core" }
+specta-serde = "0.0.15"

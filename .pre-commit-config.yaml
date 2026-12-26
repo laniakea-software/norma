@@ -1,0 +1,69 @@
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-json
+        exclude: ^tsconfig.*\.json$
+
+  - repo: https://github.com/DavidAnson/markdownlint-cli2
+    rev: v0.25.0
+    hooks:
+      - id: markdownlint-cli2
+        args: [--config, pyproject.toml, --configPointer, /tool/markdownlint-cli2]
+        types: [markdown]
+
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.12.0.1
+    hooks:
+      - id: shellcheck
+        files: ^bin/
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.8
+    hooks:
+      - id: ruff
+        args: [--fix]
+        types_or: [python, pyi]
+      - id: ruff-format
+        types_or: [python, pyi]
+
+  - repo: local
+    hooks:
+      - id: eslint
+        name: eslint
+        entry: node_modules/.bin/eslint --config eslint.config.js
+        language: system
+        files: ^(app|tests/app)/.*\.(ts|tsx)$
+      - id: prettier
+        name: prettier
+        entry: node_modules/.bin/prettier --write
+        language: system
+        files: ^(app|tests/app)/.*\.(ts|tsx|css|json|md)$
+      - id: cargo-fmt
+        name: cargo fmt
+        entry: cargo fmt
+        language: system
+        types: [rust]
+        pass_filenames: false
+      - id: clippy
+        name: clippy
+        entry: cargo clippy --fix --all-targets --allow-dirty --allow-staged -- -D warnings
+        language: system
+        types: [rust]
+        pass_filenames: false
+        stages: [manual]
+      - id: tsc
+        name: tsc
+        entry: node_modules/.bin/tsc
+        language: system
+        pass_filenames: false
+        stages: [manual]
+      - id: gen-api-check
+        name: gen-api freshness
+        entry: uv run bin/gen-api --check
+        language: system
+        pass_filenames: false
+        files: ^(core/|macros/|macros-core/|tests/core/|bin/gen-api|Cargo.toml|Cargo.lock|app/lib/api/|app/lib/constants/)
