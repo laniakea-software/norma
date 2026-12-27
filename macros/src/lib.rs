@@ -12,10 +12,15 @@ use syn::{parse_macro_input, Item, ItemFn};
 ///
 /// Logs the command name and its data arguments on entry, and the outcome (Ok/Err or plain return) plus elapsed time on
 /// exit. `State<...>` and `AppHandle` parameters are excluded from the logged arguments.
+///
+/// With an MCP marker — `#[app_command(mcp_read)]` or `#[app_command(mcp_write)]` — the command is
+/// additionally exposed as an MCP tool: the macro generates the input schema (schemars), a
+/// dispatch wrapper, and the `inventory` registration consumed by the in-process MCP server.
 #[proc_macro_attribute]
-pub fn app_command(_attr: TokenStream, item: TokenStream) -> TokenStream {
+pub fn app_command(attr: TokenStream, item: TokenStream) -> TokenStream {
+    let attr = parse_macro_input!(attr as norma_macros_core::AppCommandAttr);
     let input = parse_macro_input!(item as ItemFn);
-    match norma_macros_core::expand(input) {
+    match norma_macros_core::expand(attr, input) {
         Ok(tokens) => tokens.into(),
         Err(err) => err.to_compile_error().into(),
     }

@@ -80,6 +80,77 @@ fn empty_args_tuple_when_only_state() {
     assert!(out.contains("&(())"));
 }
 
+// ===== #[app_command] MCP markers =====
+
+#[test]
+fn mcp_marker_generates_tool_artifacts() {
+    let out = norma_macros_core::expand_app_command_str(
+        "/// List things.\npub fn list_things(state: State<DbState>, limit: i32) -> Result<Vec<u8>, String> { Ok(vec![]) }",
+        "mcp_read",
+    );
+    assert!(out.contains("struct__McpArgsListThings"));
+    assert!(out.contains("limit:i32"));
+    assert!(out.contains("fn__mcp_schema__list_things"));
+    assert!(out.contains("pubfn__mcp_dispatch__list_things"));
+    assert!(out.contains("fn__mcp_dispatch_wry__list_things"));
+    assert!(out.contains("inventory::submit!"));
+    assert!(out.contains("crate::mcp::ToolRegistration::new"));
+    assert!(out.contains("crate::mcp::ToolScope::Read"));
+    assert!(out.contains("Listthings."));
+    // State is excluded from the args struct and resolved from the app handle.
+    assert!(out.contains("letstate=::tauri::Manager::state::<DbState>(app);"));
+    // The args struct carries only the command's data params.
+    assert!(out.contains("struct__McpArgsListThings{limit:i32}"));
+    // Dispatch marks the thread so dev logs tag the call as MCP-originated.
+    assert!(out.contains("let_guard=crate::commands::McpDispatchGuard::new();"));
+}
+
+#[test]
+fn mcp_write_marker_sets_write_scope() {
+    let out = norma_macros_core::expand_app_command_str(
+        "pub fn do_thing(id: i32) -> Result<(), String> { Ok(()) }",
+        "mcp_write",
+    );
+    assert!(out.contains("crate::mcp::ToolScope::Write"));
+}
+
+#[test]
+fn mcp_marker_splits_app_handle_commands_into_generic_impl() {
+    let out = norma_macros_core::expand_app_command_str(
+        "pub fn get_thing(app: AppHandle, state: State<DbState>) -> Result<u8, String> { Ok(1) }",
+        "mcp_read",
+    );
+    // The body moves into a runtime-generic impl fn; the command delegates to it.
+    assert!(out.contains("fn__mcp_impl__get_thing<R:"));
+    assert!(out.contains("app:::tauri::AppHandle<R>"));
+    assert!(out.contains("__mcp_impl__get_thing(app,state)"));
+    // Dispatch calls the impl generically with a cloned handle.
+    assert!(out.contains("__mcp_impl__get_thing::<R>(app.clone(),state)"));
+    // The command fn is a bare delegation — no logging wrapper of its own.
+    assert!(out.contains("{__mcp_impl__get_thing(app,state)}"));
+    // The logging wrapper moved into the impl fn, so MCP dispatch is logged too.
+    let impl_pos = out.find("fn__mcp_impl__get_thing").unwrap();
+    let log_pos = out.find("log_command_start").unwrap();
+    assert!(log_pos > impl_pos, "logging wrapper must live in the impl fn");
+}
+
+#[test]
+fn mcp_marker_rejects_async_commands() {
+    let err = norma_macros_core::try_expand_app_command_str(
+        "pub async fn fetch() -> Result<u8, String> { Ok(1) }",
+        "mcp_read",
+    )
+    .unwrap_err();
+    assert!(err.to_string().contains("do not support async commands"));
+}
+
+#[test]
+fn app_command_rejects_unknown_marker() {
+    let err = norma_macros_core::try_expand_app_command_str("pub fn f() -> Result<u8, String> { Ok(1) }", "bogus")
+        .unwrap_err();
+    assert!(err.to_string().contains("unknown #[app_command] argument"));
+}
+
 // ===== #[ts_export] =====
 
 #[test]

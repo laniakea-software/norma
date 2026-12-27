@@ -7,9 +7,163 @@ use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote, ToTokens};
 use syn::{FnArg, ItemFn, ReturnType, Type};
 
+/// Attribute arguments for `#[app_command]`: no argument, or an MCP exposure marker.
+pub enum AppCommandAttr {
+    None,
+    McpRead,
+    McpWrite,
+}
+
+impl syn::parse::Parse for AppCommandAttr {
+    fn parse(input: syn::parse::ParseStream) -> syn::Result<Self> {
+        if input.is_empty() {
+            return Ok(Self::None);
+        }
+        let ident: syn::Ident = input.parse()?;
+        match ident.to_string().as_str() {
+            "mcp_read" => Ok(Self::McpRead),
+            "mcp_write" => Ok(Self::McpWrite),
+            _ => Err(syn::Error::new_spanned(
+                ident,
+                "unknown #[app_command] argument (expected `mcp_read` or `mcp_write`)",
+            )),
+        }
+    }
+}
+
+/// A command parameter, classified for logging and MCP dispatch generation.
+enum CommandParam {
+    /// `state: State<T>` — binding ident and the inner state type `T`.
+    State(syn::Ident, Type),
+    /// `app: AppHandle` — binding ident.
+    AppHandle(syn::Ident),
+    /// A data parameter — binding ident and type.
+    Data(syn::Ident, Type),
+}
+
+impl CommandParam {
+    /// The binding identifier, for every variant.
+    fn ident(&self) -> &syn::Ident {
+        match self {
+            CommandParam::State(ident, _) | CommandParam::AppHandle(ident) | CommandParam::Data(ident, _) => ident,
+        }
+    }
+
+    /// Data parameters only: binding identifier and type.
+    fn data(&self) -> Option<(&syn::Ident, &Type)> {
+        match self {
+            CommandParam::Data(ident, ty) => Some((ident, ty)),
+            _ => None,
+        }
+    }
+
+    /// State parameters only: binding identifier and inner state type.
+    fn state(&self) -> Option<(&syn::Ident, &Type)> {
+        match self {
+            CommandParam::State(ident, ty) => Some((ident, ty)),
+            _ => None,
+        }
+    }
+}
+
+/// The inner type `T` of a `State<T>` parameter (lifetime arguments skipped).
+fn state_inner_type(ty: &Type) -> Option<Type> {
+    let Type::Path(tp) = ty else { return None };
+    let seg = tp.path.segments.last()?;
+    if seg.ident != "State" {
+        return None;
+    }
+    let syn::PathArguments::AngleBracketed(args) = &seg.arguments else {
+        return None;
+    };
+    args.args.iter().find_map(|arg| match arg {
+        syn::GenericArgument::Type(t) => Some(t.clone()),
+        _ => None,
+    })
+}
+
+/// Whether the type is `AppHandle` (any generic arguments).
+fn is_app_handle_type(ty: &Type) -> bool {
+    let Type::Path(tp) = ty else { return false };
+    tp.path
+        .segments
+        .last()
+        .map(|s| s.ident == "AppHandle")
+        .unwrap_or(false)
+}
+
+fn classify_params(input: &ItemFn) -> syn::Result<Vec<CommandParam>> {
+    let mut params = Vec::new();
+    for arg in &input.sig.inputs {
+        let FnArg::Typed(pat_type) = arg else {
+            continue;
+        };
+        let syn::Pat::Ident(pat_ident) = &*pat_type.pat else {
+            return Err(syn::Error::new_spanned(
+                &pat_type.pat,
+                "#[app_command] supports only identifier parameters",
+            ));
+        };
+        let ident = pat_ident.ident.clone();
+        if let Some(inner) = state_inner_type(&pat_type.ty) {
+            params.push(CommandParam::State(ident, inner));
+        } else if is_app_handle_type(&pat_type.ty) {
+            params.push(CommandParam::AppHandle(ident));
+        } else {
+            params.push(CommandParam::Data(ident, (*pat_type.ty).clone()));
+        }
+    }
+    Ok(params)
+}
+
+/// Doc-comment lines of an item, trimmed, joined with newlines.
+fn doc_description(attrs: &[syn::Attribute]) -> String {
+    attrs
+        .iter()
+        .filter_map(|attr| {
+            if !attr.path().is_ident("doc") {
+                return None;
+            }
+            let syn::Meta::NameValue(nv) = &attr.meta else {
+                return None;
+            };
+            let syn::Expr::Lit(expr_lit) = &nv.value else {
+                return None;
+            };
+            let syn::Lit::Str(lit) = &expr_lit.lit else {
+                return None;
+            };
+            Some(lit.value().trim().to_string())
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// `list_accounts` -> `ListAccounts` (for generated type names).
+fn to_pascal_case(name: &str) -> String {
+    name.split('_')
+        .filter(|w| !w.is_empty())
+        .map(|w| {
+            let mut chars = w.chars();
+            match chars.next() {
+                Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+                None => String::new(),
+            }
+        })
+        .collect()
+}
+
 /// Expand a `#[tauri::command]` function into the same function wrapped with dev-only logging. Re-emits
 /// `#[tauri::command]` and preserves other attributes (e.g. `#[specta::specta]`).
-pub fn expand(input: ItemFn) -> syn::Result<TokenStream2> {
+///
+/// With an MCP marker (`mcp_read` / `mcp_write`), additionally generates the tool's args struct
+/// (schemars schema), a runtime-generic dispatch fn, a Wry-concrete dispatch shim, and the
+/// `inventory` registration in `crate::mcp::ToolRegistration`. Commands taking `AppHandle` get
+/// their body and the logging wrapper moved into a runtime-generic impl fn (the command
+/// delegates to it) so dispatch works for any tauri runtime and MCP calls are logged like
+/// frontend calls. Async commands are rejected: dispatch wrappers are plain fn
+/// pointers, and boxed-future support is added when the first async command needs a marker.
+pub fn expand(attr: AppCommandAttr, input: ItemFn) -> syn::Result<TokenStream2> {
     let name = &input.sig.ident;
     let name_str = name.to_string();
     let vis = &input.vis;
@@ -18,20 +172,26 @@ pub fn expand(input: ItemFn) -> syn::Result<TokenStream2> {
     let is_async = input.sig.asyncness.is_some();
     let body = &input.block;
 
-    // Data arguments to log: everything except Tauri's State and AppHandle.
-    let mut loggable: Vec<syn::Ident> = Vec::new();
-    for arg in &input.sig.inputs {
-        let FnArg::Typed(pat_type) = arg else { continue };
-        if let Type::Path(tp) = &*pat_type.ty {
-            let last = tp.path.segments.last().map(|s| s.ident.to_string()).unwrap_or_default();
-            if last == "State" || last == "AppHandle" {
-                continue;
-            }
-        }
-        if let syn::Pat::Ident(pat_ident) = &*pat_type.pat {
-            loggable.push(pat_ident.ident.clone());
-        }
+    let mcp_scope = match &attr {
+        AppCommandAttr::None => None,
+        AppCommandAttr::McpRead => Some(quote! { Read }),
+        AppCommandAttr::McpWrite => Some(quote! { Write }),
+    };
+    if mcp_scope.is_some() && is_async {
+        return Err(syn::Error::new_spanned(
+            &input.sig,
+            "#[app_command(mcp_read)] / #[app_command(mcp_write)] do not support async commands yet",
+        ));
     }
+
+    let params = classify_params(&input)?;
+
+    // Data arguments to log: everything except Tauri's State and AppHandle.
+    let loggable: Vec<&syn::Ident> = params
+        .iter()
+        .filter_map(CommandParam::data)
+        .map(|(ident, _)| ident)
+        .collect();
     let args_tuple = if loggable.is_empty() {
         quote! { () }
     } else {
@@ -39,6 +199,18 @@ pub fn expand(input: ItemFn) -> syn::Result<TokenStream2> {
     };
 
     let is_result = matches!(&sig.output, ReturnType::Type(_, ty) if is_result_type(ty));
+
+    // AppHandle-taking commands exposed over MCP get their body moved into a runtime-generic
+    // impl fn; the command delegates to it. The logging wrapper moves along, so MCP dispatch
+    // (which calls the impl directly) is logged like a frontend call. State-only commands keep
+    // their body inline.
+    let split_impl = mcp_scope.is_some()
+        && params
+            .iter()
+            .any(|p| matches!(p, CommandParam::AppHandle(_)));
+    let suffix = name_str.to_lowercase();
+    let impl_fn = format_ident!("__mcp_impl__{suffix}");
+    let all_idents: Vec<&syn::Ident> = params.iter().map(CommandParam::ident).collect();
 
     let result_expr = if is_async {
         quote! { (async #body).await }
@@ -61,10 +233,13 @@ pub fn expand(input: ItemFn) -> syn::Result<TokenStream2> {
     // non-`async` fn it runs the body on the async runtime's blocking thread pool instead of
     // inline on the IPC dispatch thread. Without it every command is dispatched synchronously in
     // the order the webview sends them, so one slow command holds up every other call.
-    let expanded = quote! {
-        #[tauri::command(async)]
-        #(#attrs)*
-        #vis #sig {
+    //
+    // Impl-split commands delegate bare: the logging wrapper lives in the impl fn (below), so
+    // MCP dispatch — which calls the impl directly — is logged like a frontend call.
+    let command_body = if split_impl {
+        quote! { #impl_fn(#(#all_idents),*) }
+    } else {
+        quote! {
             let __norma_start = std::time::Instant::now();
             crate::commands::log_command_start(#name_str, &(#args_tuple));
             let __norma_result = #result_expr;
@@ -72,7 +247,198 @@ pub fn expand(input: ItemFn) -> syn::Result<TokenStream2> {
             __norma_result
         }
     };
-    Ok(expanded)
+    let command_fn = quote! {
+        #[tauri::command(async)]
+        #(#attrs)*
+        #vis #sig {
+            #command_body
+        }
+    };
+
+    // Runtime-generic impl fn holding the original body plus the logging wrapper (AppHandle
+    // commands exposed over MCP; split_impl implies non-async — async marked commands are
+    // rejected above).
+    let impl_tokens = if split_impl {
+        let output = &sig.output;
+        let impl_inputs: Vec<TokenStream2> = input
+            .sig
+            .inputs
+            .iter()
+            .map(|arg| match arg {
+                FnArg::Typed(pat_type) if is_app_handle_type(&pat_type.ty) => {
+                    let pat = &*pat_type.pat;
+                    quote! { #pat: ::tauri::AppHandle<R> }
+                }
+                other => quote! { #other },
+            })
+            .collect();
+        quote! {
+            #[doc(hidden)]
+            fn #impl_fn<R: ::tauri::Runtime>(#(#impl_inputs),*) #output {
+                let __norma_start = std::time::Instant::now();
+                crate::commands::log_command_start(#name_str, &(#args_tuple));
+                let __norma_result = #body;
+                #log_end
+                __norma_result
+            }
+        }
+    } else {
+        quote! {}
+    };
+
+    let mcp_tokens = match &mcp_scope {
+        Some(scope) => expand_mcp(
+            &input,
+            &params,
+            &McpSpec {
+                name_str: &name_str,
+                suffix: &suffix,
+                impl_fn: &impl_fn,
+                is_result,
+                split_impl,
+                scope,
+            },
+        ),
+        None => quote! {},
+    };
+
+    Ok(quote! {
+        #command_fn
+        #impl_tokens
+        #mcp_tokens
+    })
+}
+
+/// Values derived once in [`expand`] and shared with [`expand_mcp`], so the two never drift apart.
+#[derive(Clone, Copy)]
+struct McpSpec<'a> {
+    name_str: &'a str,
+    suffix: &'a str,
+    impl_fn: &'a syn::Ident,
+    is_result: bool,
+    split_impl: bool,
+    scope: &'a TokenStream2,
+}
+
+/// Generate the MCP tool artifacts for a marked command: args struct, schema fn,
+/// runtime-generic dispatch fn, Wry dispatch shim, and the inventory registration.
+fn expand_mcp(input: &ItemFn, params: &[CommandParam], spec: &McpSpec) -> TokenStream2 {
+    let McpSpec {
+        name_str,
+        suffix,
+        impl_fn,
+        is_result,
+        split_impl,
+        scope,
+    } = *spec;
+    let name = &input.sig.ident;
+    let args_struct = format_ident!("__McpArgs{}", to_pascal_case(name_str));
+    let schema_fn = format_ident!("__mcp_schema__{suffix}");
+    let dispatch_fn = format_ident!("__mcp_dispatch__{suffix}");
+    let wry_fn = format_ident!("__mcp_dispatch_wry__{suffix}");
+    let description = doc_description(&input.attrs);
+
+    let data_fields: Vec<TokenStream2> = params
+        .iter()
+        .filter_map(CommandParam::data)
+        .map(|(ident, ty)| quote! { #ident: #ty })
+        .collect();
+
+    let state_bindings: Vec<TokenStream2> = params
+        .iter()
+        .filter_map(CommandParam::state)
+        .map(|(ident, ty)| {
+            quote! {
+                let #ident = ::tauri::Manager::state::<#ty>(app);
+            }
+        })
+        .collect();
+
+    // Each variant maps to a genuinely different argument expression, so this match stays explicit.
+    let call_args: Vec<TokenStream2> = params
+        .iter()
+        .map(|p| match p {
+            CommandParam::State(ident, _) => quote! { #ident },
+            CommandParam::AppHandle(_) => quote! { app.clone() },
+            CommandParam::Data(ident, _) => quote! { parsed.#ident },
+        })
+        .collect();
+    let call_target = if split_impl {
+        quote! { #impl_fn::<R> }
+    } else {
+        quote! { #name }
+    };
+
+    let result_mapping = if is_result {
+        quote! {
+            match result {
+                Ok(value) => ::serde_json::to_value(value).map_err(|e| e.to_string()),
+                Err(e) => Err(e),
+            }
+        }
+    } else {
+        quote! { ::serde_json::to_value(result).map_err(|e| e.to_string()) }
+    };
+
+    quote! {
+        #[doc(hidden)]
+        #[derive(serde::Deserialize, schemars::JsonSchema)]
+        struct #args_struct {
+            #(#data_fields),*
+        }
+
+        #[doc(hidden)]
+        fn #schema_fn() -> ::serde_json::Value {
+            let mut schema = ::serde_json::to_value(::schemars::schema_for!(#args_struct))
+                .expect("MCP input schema must serialize");
+            if let ::serde_json::Value::Object(map) = &mut schema {
+                // Zero-argument tools: schemars omits `properties`; emit an explicit empty
+                // object so every tool schema has the same shape.
+                if !map.contains_key("properties") {
+                    map.insert(
+                        "properties".to_string(),
+                        ::serde_json::Value::Object(::serde_json::Map::new()),
+                    );
+                }
+                // Drop the generated struct name from the schema title: it is an internal
+                // identifier, not something to show an AI model.
+                map.remove("title");
+            }
+            schema
+        }
+
+        #[doc(hidden)]
+        pub fn #dispatch_fn<R: ::tauri::Runtime>(
+            app: &::tauri::AppHandle<R>,
+            args: ::serde_json::Value,
+        ) -> Result<::serde_json::Value, String> {
+            let parsed: #args_struct = ::serde_path_to_error::deserialize(args)
+                .map_err(|e| e.to_string())?;
+            #(#state_bindings)*
+            // Mark the thread so dev logs tag this call as MCP-originated ([mcp] prefix).
+            let _guard = crate::commands::McpDispatchGuard::new();
+            let result = #call_target(#(#call_args),*);
+            #result_mapping
+        }
+
+        #[doc(hidden)]
+        fn #wry_fn(
+            app: &::tauri::AppHandle<::tauri::Wry>,
+            args: ::serde_json::Value,
+        ) -> Result<::serde_json::Value, String> {
+            #dispatch_fn::<::tauri::Wry>(app, args)
+        }
+
+        ::inventory::submit! {
+            crate::mcp::ToolRegistration::new(
+                #name_str,
+                #description,
+                crate::mcp::ToolScope::#scope,
+                #schema_fn,
+                #wry_fn,
+            )
+        }
+    }
 }
 
 fn is_result_type(ty: &Type) -> bool {
@@ -82,8 +448,20 @@ fn is_result_type(ty: &Type) -> bool {
 /// Test-only convenience: expand a command function's source and return the generated code with whitespace stripped,
 /// so tests can assert on the output without depending on `syn` directly.
 pub fn expand_str(fn_src: &str) -> String {
-    let item: syn::ItemFn = syn::parse_str(fn_src).unwrap();
-    expand(item).unwrap().to_string().replace(' ', "")
+    try_expand_app_command_str(fn_src, "").unwrap()
+}
+
+/// Test-only convenience: expand a command function's source with the given `#[app_command]`
+/// attribute arguments, whitespace-stripped. Panics on expansion errors.
+pub fn expand_app_command_str(fn_src: &str, attr_src: &str) -> String {
+    try_expand_app_command_str(fn_src, attr_src).unwrap()
+}
+
+/// Fallible variant of [`expand_app_command_str`], for tests that assert on rejection.
+pub fn try_expand_app_command_str(fn_src: &str, attr_src: &str) -> Result<String, syn::Error> {
+    let item: syn::ItemFn = syn::parse_str(fn_src)?;
+    let attr: AppCommandAttr = syn::parse_str(attr_src)?;
+    expand(attr, item).map(|tokens| tokens.to_string().replace(' ', ""))
 }
 
 // ===== #[ts_export] =====
