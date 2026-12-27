@@ -2,3 +2,5 @@
 // Regenerate with `bin/gen-api --constants` after changing #[ts_export] items in Rust.
 
 export const dbFileName: string = "norma.db";
+
+export const defaultMcpPort: number = 49200;

@@ -1,9 +1,7 @@
 /// Implement `FromSql`/`ToSql` for a `#[serde(rename_all = "snake_case")]` enum
 /// stored as its TEXT discriminant.
 ///
-/// Helper for your domain models; the allows silence the unused warnings until
-/// your first model uses it.
-#[allow(unused_macros)]
+/// Helper for your domain models.
 macro_rules! impl_sql_enum {
     ($ty:ty) => {
         impl rusqlite::types::FromSql for $ty {
@@ -22,5 +20,4 @@ macro_rules! impl_sql_enum {
         }
     };
 }
-#[allow(unused_imports)]
 pub(crate) use impl_sql_enum;

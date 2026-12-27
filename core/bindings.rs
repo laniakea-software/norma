@@ -28,6 +28,18 @@ fn export_module(builder: Builder<tauri::Wry>, module: &str) -> Result<(), Box<d
     Ok(())
 }
 
+/// Export the api_keys command module to `app/lib/api/api_keys.ts`.
+pub fn export_api_keys() -> Result<(), Box<dyn std::error::Error>> {
+    export_module(
+        builder().commands(collect_commands![
+            commands::api_keys::create_api_key,
+            commands::api_keys::list_api_keys,
+            commands::api_keys::revoke_api_key,
+        ]),
+        "api_keys",
+    )
+}
+
 /// Export the auth command module to `app/lib/api/auth.ts`.
 pub fn export_auth() -> Result<(), Box<dyn std::error::Error>> {
     export_module(
@@ -61,11 +73,31 @@ pub fn export_db() -> Result<(), Box<dyn std::error::Error>> {
     )
 }
 
+/// Export the examples command module to `app/lib/api/examples.ts`.
+pub fn export_examples() -> Result<(), Box<dyn std::error::Error>> {
+    export_module(builder().commands(collect_commands![]), "examples")
+}
+
+/// Export the mcp command module to `app/lib/api/mcp.ts`.
+pub fn export_mcp() -> Result<(), Box<dyn std::error::Error>> {
+    export_module(
+        builder().commands(collect_commands![
+            commands::mcp::get_mcp_status,
+            commands::mcp::set_mcp_enabled,
+            commands::mcp::set_mcp_port,
+        ]),
+        "mcp",
+    )
+}
+
 /// Regenerate every command module.
 pub fn export_all() -> Result<(), Box<dyn std::error::Error>> {
+    export_api_keys()?;
     export_auth()?;
     export_config()?;
     export_db()?;
+    export_examples()?;
+    export_mcp()?;
     Ok(())
 }
 
@@ -75,9 +107,12 @@ pub fn export_all() -> Result<(), Box<dyn std::error::Error>> {
 /// dispatch cannot drift from the per-module functions above.
 pub fn export_by_name(module: &str) -> Result<(), Box<dyn std::error::Error>> {
     match module {
+        "api_keys" => export_api_keys(),
         "auth" => export_auth(),
         "config" => export_config(),
         "db" => export_db(),
+        "examples" => export_examples(),
+        "mcp" => export_mcp(),
         "all" => export_all(),
         other => Err(format!("unknown command module: {other}").into()),
     }

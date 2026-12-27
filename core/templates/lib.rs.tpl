@@ -5,12 +5,15 @@ pub mod bindings;
 pub mod commands;
 pub mod constants;
 pub mod env;
+pub mod mcp;
 pub mod migrations;
 pub mod models;
 pub mod services;
 pub mod ts_export;
 
 use commands::db::DbState;
+use mcp::McpServerState;
+use tauri::Listener;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -18,8 +21,14 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(DbState::new(None))
-        .setup(|_app| {
+        .manage(McpServerState::default())
+        .setup(|app| {
             // Per-app setup hook: manage extra state, listen to events, build menus, etc.
+            // Start/stop the MCP server when the database is opened/closed.
+            let handle = app.handle().clone();
+            app.listen(crate::constants::DB_OPENED_EVENT, move |_| {
+                commands::mcp::on_db_opened(handle.clone());
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![{% for cmd in all_commands %}

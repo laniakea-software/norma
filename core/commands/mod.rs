@@ -1,6 +1,9 @@
+pub mod api_keys;
 pub mod auth;
 pub mod config;
 pub mod db;
+pub mod examples;
+pub mod mcp;
 
 use std::path::PathBuf;
 
@@ -26,12 +29,92 @@ fn colorize(s: &str, code: &str) -> String {
     }
 }
 
+thread_local! {
+    /// Whether the current thread is running a command inside an MCP tool dispatch.
+    /// Set by the generated `__mcp_dispatch__*` fns via [`McpDispatchGuard`].
+    static MCP_DISPATCH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+
+    /// Name of the API key behind the current MCP dispatch, when the call came through the MCP
+    /// server (set by `call_tool` via [`McpKeyNameGuard`]); direct dispatch calls have none.
+    static MCP_KEY_NAME: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+/// RAII guard marking the current thread as running an MCP tool dispatch, so dev logs can
+/// distinguish MCP-originated calls (`[mcp]` prefix) from frontend ones (`[cmd]`).
+/// Restores the previous value on drop, so nested guards behave.
+#[doc(hidden)]
+pub struct McpDispatchGuard {
+    previous: bool,
+}
+
+impl McpDispatchGuard {
+    #[doc(hidden)]
+    pub fn new() -> Self {
+        Self {
+            previous: MCP_DISPATCH.with(|c| c.replace(true)),
+        }
+    }
+}
+
+impl Drop for McpDispatchGuard {
+    fn drop(&mut self) {
+        MCP_DISPATCH.with(|c| c.set(self.previous));
+    }
+}
+
+/// Whether the current thread is inside an MCP tool dispatch. Exposed for tests.
+#[doc(hidden)]
+pub fn mcp_dispatch_active() -> bool {
+    MCP_DISPATCH.with(|c| c.get())
+}
+
+/// RAII guard attaching an API key name to the current thread's MCP dispatch mark, so dev logs
+/// show which key made the call (`[mcp:name]`). Restores the previous value on drop.
+#[doc(hidden)]
+pub struct McpKeyNameGuard {
+    previous: Option<String>,
+}
+
+impl McpKeyNameGuard {
+    #[doc(hidden)]
+    pub fn new(name: String) -> Self {
+        Self {
+            previous: MCP_KEY_NAME.with(|c| c.replace(Some(name))),
+        }
+    }
+}
+
+impl Drop for McpKeyNameGuard {
+    fn drop(&mut self) {
+        MCP_KEY_NAME.with(|c| *c.borrow_mut() = self.previous.take());
+    }
+}
+
+/// Name of the API key behind the current thread's MCP dispatch, if any. Exposed for tests.
+#[doc(hidden)]
+pub fn mcp_key_name() -> Option<String> {
+    MCP_KEY_NAME.with(|c| c.borrow().clone())
+}
+
+/// Dev-log line prefix: `[cmd]` for frontend calls, `[mcp]` (magenta) inside an MCP tool
+/// dispatch, `[mcp:name]` when the API key behind the call is known.
+fn log_prefix() -> String {
+    if !mcp_dispatch_active() {
+        return "[cmd]".to_string();
+    }
+    match mcp_key_name() {
+        Some(name) => colorize(&format!("[mcp:{name}]"), "1;35"),
+        None => colorize("[mcp]", "1;35"),
+    }
+}
+
 /// Log the start of a command invocation (dev only). `args` is the tuple of the
 /// command's data arguments; `State`/`AppHandle` are excluded by the macro.
 pub(crate) fn log_command_start(name: &str, args: &dyn std::fmt::Debug) {
     if Env::current().is_dev() {
         eprintln!(
-            "[cmd] {} args={}",
+            "{} {} args={}",
+            log_prefix(),
             colorize(name, "1;36"),
             colorize(&format!("{args:?}"), "2")
         );
@@ -42,7 +125,8 @@ pub(crate) fn log_command_start(name: &str, args: &dyn std::fmt::Debug) {
 pub(crate) fn log_command_ok(name: &str, elapsed: std::time::Duration) {
     if Env::current().is_dev() {
         eprintln!(
-            "[cmd] {} -> {} in {}",
+            "{} {} -> {} in {}",
+            log_prefix(),
             colorize(name, "1;36"),
             colorize("Ok", "32"),
             colorize(&format!("{elapsed:?}"), "2")
@@ -54,7 +138,8 @@ pub(crate) fn log_command_ok(name: &str, elapsed: std::time::Duration) {
 pub(crate) fn log_command_err(name: &str, err: &dyn std::fmt::Debug, elapsed: std::time::Duration) {
     if Env::current().is_dev() {
         eprintln!(
-            "[cmd] {} -> {} in {}",
+            "{} {} -> {} in {}",
+            log_prefix(),
             colorize(name, "1;36"),
             colorize(&format!("Err({err:?})"), "31"),
             colorize(&format!("{elapsed:?}"), "2")
@@ -66,7 +151,8 @@ pub(crate) fn log_command_err(name: &str, err: &dyn std::fmt::Debug, elapsed: st
 pub(crate) fn log_command_returned(name: &str, elapsed: std::time::Duration) {
     if Env::current().is_dev() {
         eprintln!(
-            "[cmd] {} -> {} in {}",
+            "{} {} -> {} in {}",
+            log_prefix(),
             colorize(name, "1;36"),
             colorize("returned", "2"),
             colorize(&format!("{elapsed:?}"), "2")

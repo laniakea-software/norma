@@ -199,9 +199,48 @@ Key conventions:
 
 The schema is defined by the SQL migrations in `core/migrations/`, applied by `core/migrations.rs` (embedded
 via [refinery](https://github.com/rust-db/refinery)). That is the source of truth for tables and relationships.
-The skeleton ships a single example migration, `V202601010000__init.sql`, creating an `app_meta` key/value table
-— replace or extend it with your own domain model. See [AGENTS.md](AGENTS.md) for the rule about consulting
-before schema changes.
+The skeleton ships a single migration, `V202601010000__api_keys.sql`, creating the `api_keys` table used by the
+MCP server (see below) — extend it with your own domain model. See [AGENTS.md](AGENTS.md) for the rule about
+consulting before schema changes.
+
+## MCP server
+
+Norma exposes its backend commands to AI models through an in-process **MCP server** (Model Context Protocol, via
+[rmcp](https://github.com/modelcontextprotocol/rust-sdk)): Streamable HTTP on `127.0.0.1`, bearer-token auth,
+lifecycle tied to the open database. It is **disabled by default**; the user enables it via the `set_mcp_enabled`
+command (`mcp_enabled` / `mcp_port` in `config.json`, managed by the `ConfigStore`). The default port is `49200`
+(`DEFAULT_MCP_PORT` in `core/constants.rs`) and can be overridden — pick a port unique to your app when building
+a suite of apps, each with its own MCP server. The server starts when a database is opened (the `db-opened` event
+listener in `core/lib.rs` calls `commands::mcp::on_db_opened`) and stops when it closes; a port change restarts
+the listener.
+
+**Tool exposure is marker-based.** Commands in `core/commands/` are wrapped by `#[app_command]` (the
+`norma-macros` proc macro; expansion logic lives in `norma-macros-core` so it is unit-testable), which also adds
+dev-only call logging. An attribute argument exposes the command as an MCP tool:
+
+- `#[app_command(mcp_read)]` — read-only tool.
+- `#[app_command(mcp_write)]` — write tool (requires a write-scope key).
+- no argument — not exposed over MCP.
+
+For marked commands the macro generates an args struct (serde + schemars), a JSON-schema fn, a runtime-generic
+dispatch fn plus a Wry shim, and an `inventory` registration in `core/mcp/registry.rs` (`ToolRegistration`: name,
+doc-comment description, `ToolScope`, schema, dispatch). Tool input schemas thus come from the same serde
+attributes as the command parameters. **Async commands cannot take a marker yet**: dispatch is a plain fn pointer
+(`McpTool::dispatch`); boxed-future support would touch the macro, that type, and the `call_tool` call site — all
+internal. Commands taking `AppHandle` get their body moved into a runtime-generic impl fn so dispatch works for
+any tauri runtime.
+
+**Auth** (`core/mcp/auth.rs`) checks the bearer token against the `api_keys` table (migration
+`V202601010000__api_keys.sql`). Only the SHA-256 hash of each token is stored — the plaintext is shown once at
+creation and never persisted. Keys carry a scope (`read` / `write`; a write key covers read + write):
+`list_tools` filters by scope and `call_tool` rejects violations, both failing closed. In dev logs, MCP-dispatched
+calls are prefixed `[mcp]` and attributed to the key name (`[mcp:keyname]`).
+
+Key management commands live in `core/commands/api_keys.rs`, server status/toggle in `core/commands/mcp.rs`.
+`core/commands/examples.rs` holds two demo commands (one `mcp_read`, one `mcp_write`) so the MCP tests have
+something to dispatch — delete the module (and its `mod` line) when your app has real commands to expose. The
+settings UI for managing keys and toggling the server is app-specific and not part of the skeleton. Integration
+tests: `tests/core/mcp.rs`.
 
 ## i18n
 

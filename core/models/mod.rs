@@ -2,9 +2,7 @@
 /// so the variant list appears once instead of twice. Keeps the const slice
 /// while removing the manual repetition.
 ///
-/// Helper for your domain enums; the allow silences the unused warning until
-/// your first enum uses it.
-#[allow(unused_macros)]
+/// Helper for your domain enums.
 macro_rules! enum_with_all {
     (
         $(#[$meta:meta])*
@@ -29,4 +27,5 @@ macro_rules! enum_with_all {
     };
 }
 
+pub mod api_key;
 pub mod sql_enum;

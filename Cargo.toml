@@ -45,7 +45,17 @@ rusqlite = { version = "0.40", features = ["bundled-sqlcipher-vendored-openssl",
 refinery = { version = "0.10", features = ["rusqlite", "int8-versions"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
 inventory = "0.3"
+serde_path_to_error = "0.1"
+sha2 = "0.11"
+base64 = "0.22"
+tokio = { version = "1", features = ["sync", "time", "macros", "rt", "net"] }
+schemars = { version = "1", features = ["chrono04"] }
+axum = "0.8"
+rmcp = { version = "3.17", features = ["server", "transport-streamable-http-server"] }
 
 [dev-dependencies]
 norma-macros-core = { path = "macros-core" }
 specta-serde = "0.0.15"
+tauri = { version = "2", features = ["test"] }
+rmcp = { version = "3.17", features = ["client", "transport-streamable-http-client", "transport-streamable-http-client-reqwest"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "gzip"] }

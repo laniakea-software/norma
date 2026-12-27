@@ -13,3 +13,7 @@ pub const DB_KEY_SALT: &[u8] = b"norma-db-encryption-key-v1";
 pub const DEFAULT_PAGE_SIZE: i64 = 50;
 /// Emitted once the database has been opened, so startup work can react without living inside the DB command.
 pub const DB_OPENED_EVENT: &str = "db-opened";
+/// Default port for the in-process MCP server. Pick a port unique to your app
+/// (each app in a suite needs its own); users can override it in settings.
+#[ts_export]
+pub const DEFAULT_MCP_PORT: u16 = 49200;

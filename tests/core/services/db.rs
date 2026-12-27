@@ -12,9 +12,9 @@ fn temp_dir(tag: &str) -> PathBuf {
     dir
 }
 
-fn app_meta_count(db: &Database) -> i64 {
+fn api_keys_count(db: &Database) -> i64 {
     db.conn()
-        .query_row("SELECT COUNT(*) FROM app_meta", [], |r| r.get(0))
+        .query_row("SELECT COUNT(*) FROM api_keys", [], |r| r.get(0))
         .unwrap()
 }
 
@@ -23,18 +23,18 @@ fn open_creates_file_and_runs_initial_migration() {
     let fixture = TestDb::new("open");
     assert!(fixture.path().exists());
 
-    // The example migration (core/migrations/V202601010000__init.sql) creates app_meta.
+    // The initial migration (core/migrations/V202601010000__api_keys.sql) creates api_keys.
     let table_count: i64 = fixture
         .db
         .conn()
         .query_row(
-            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'app_meta'",
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'api_keys'",
             [],
             |r| r.get(0),
         )
         .unwrap();
-    assert_eq!(table_count, 1, "example migration should create app_meta");
-    assert_eq!(app_meta_count(&fixture.db), 0);
+    assert_eq!(table_count, 1, "initial migration should create api_keys");
+    assert_eq!(api_keys_count(&fixture.db), 0);
 }
 
 #[test]
@@ -50,7 +50,7 @@ fn set_password_encrypts_database() {
     // Opening without the key fails; with the key it succeeds.
     assert!(Database::open(&path, None).is_err());
     let db2 = Database::open(&path, Some(&key)).unwrap();
-    assert_eq!(app_meta_count(&db2), 0);
+    assert_eq!(api_keys_count(&db2), 0);
 }
 
 #[test]
@@ -70,7 +70,7 @@ fn remove_password_decrypts_database() {
 
     // Now it opens without a key.
     let db3 = Database::open(&path, None).unwrap();
-    assert_eq!(app_meta_count(&db3), 0);
+    assert_eq!(api_keys_count(&db3), 0);
 }
 
 #[test]
@@ -93,7 +93,10 @@ fn update_password_re_encrypts_in_place() {
 
     let db = Database::open(&path, None).unwrap();
     db.conn()
-        .execute("INSERT INTO app_meta (key, value) VALUES ('greeting', 'hello')", [])
+        .execute(
+            "INSERT INTO api_keys (name, token_hash, scope) VALUES ('test', 'hash', 'read')",
+            [],
+        )
         .unwrap();
     db.set_password(&key1).unwrap();
     drop(db);
@@ -106,11 +109,11 @@ fn update_password_re_encrypts_in_place() {
     // The old key no longer works; the new key does, and data is intact.
     assert!(Database::open(&path, Some(&key1)).is_err());
     let db3 = Database::open(&path, Some(&key2)).unwrap();
-    let value: String = db3
+    let name: String = db3
         .conn()
-        .query_row("SELECT value FROM app_meta WHERE key = 'greeting'", [], |r| r.get(0))
+        .query_row("SELECT name FROM api_keys WHERE token_hash = 'hash'", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(value, "hello");
+    assert_eq!(name, "test");
 }
 
 #[test]
@@ -122,7 +125,10 @@ fn relocate_moves_file_and_preserves_data() {
 
     let db = Database::open(&old_path, None).unwrap();
     db.conn()
-        .execute("INSERT INTO app_meta (key, value) VALUES ('greeting', 'hello')", [])
+        .execute(
+            "INSERT INTO api_keys (name, token_hash, scope) VALUES ('test', 'hash', 'read')",
+            [],
+        )
         .unwrap();
 
     let relocated = db.relocate(&new_path, None).unwrap();
@@ -132,11 +138,11 @@ fn relocate_moves_file_and_preserves_data() {
     assert!(new_path.exists());
     assert!(!old_path.exists());
     let reopened = Database::open(&new_path, None).unwrap();
-    let value: String = reopened
+    let name: String = reopened
         .conn()
-        .query_row("SELECT value FROM app_meta WHERE key = 'greeting'", [], |r| r.get(0))
+        .query_row("SELECT name FROM api_keys WHERE token_hash = 'hash'", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(value, "hello");
+    assert_eq!(name, "test");
 }
 
 #[test]

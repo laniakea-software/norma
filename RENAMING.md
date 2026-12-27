@@ -28,9 +28,11 @@ Pick your names first:
 ## 2. Tauri identity
 
 - [ ] `tauri.conf.json` — `productName`, `identifier`, window `title`
-- [ ] `core/constants.rs` — `DB_FILE_NAME` (`norma.db`), `KEYCHAIN_SERVICE` (`norma`), and **`DB_KEY_SALT`**
+- [ ] `core/constants.rs` — `DB_FILE_NAME` (`norma.db`), `KEYCHAIN_SERVICE` (`norma`), **`DB_KEY_SALT`**
       (`b"norma-db-encryption-key-v1"`). The salt is baked into every derived encryption key: change it before
       releasing, and never change it afterwards (existing encrypted databases would become unreadable).
+      Also `DEFAULT_MCP_PORT` (`49200`): pick a port unique to your app (e.g. one per app within a reserved
+      block) so a suite of apps can run their MCP servers side by side.
 - [ ] `vite/inline-splash-css.ts` — Vite plugin `name` (`norma:inline-splash-css`)
 
 ## 3. Frontend

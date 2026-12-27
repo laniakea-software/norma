@@ -5,12 +5,15 @@ pub mod bindings;
 pub mod commands;
 pub mod constants;
 pub mod env;
+pub mod mcp;
 pub mod migrations;
 pub mod models;
 pub mod services;
 pub mod ts_export;
 
 use commands::db::DbState;
+use mcp::McpServerState;
+use tauri::Listener;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -18,11 +21,20 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(DbState::new(None))
-        .setup(|_app| {
+        .manage(McpServerState::default())
+        .setup(|app| {
             // Per-app setup hook: manage extra state, listen to events, build menus, etc.
+            // Start/stop the MCP server when the database is opened/closed.
+            let handle = app.handle().clone();
+            app.listen(crate::constants::DB_OPENED_EVENT, move |_| {
+                commands::mcp::on_db_opened(handle.clone());
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            commands::api_keys::create_api_key,
+            commands::api_keys::list_api_keys,
+            commands::api_keys::revoke_api_key,
             commands::auth::set_password,
             commands::auth::update_password,
             commands::auth::verify_password,
@@ -32,6 +44,9 @@ pub fn run() {
             commands::config::update_config,
             commands::db::open_db,
             commands::db::get_db_status,
+            commands::mcp::get_mcp_status,
+            commands::mcp::set_mcp_enabled,
+            commands::mcp::set_mcp_port,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

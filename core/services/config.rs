@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
+use crate::constants::DEFAULT_MCP_PORT;
+
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum Language {
@@ -28,6 +30,17 @@ pub struct Config {
     pub password_enabled: bool,
     #[serde(default)]
     pub user_name: Option<String>,
+    /// Whether the in-process MCP server is allowed to run (while the DB is open).
+    #[serde(default)]
+    pub mcp_enabled: bool,
+    /// Port the MCP server binds to on 127.0.0.1.
+    #[serde(default = "default_mcp_port")]
+    pub mcp_port: u16,
+}
+
+/// Serde default for `Config::mcp_port` (matching `DEFAULT_MCP_PORT`).
+fn default_mcp_port() -> u16 {
+    DEFAULT_MCP_PORT
 }
 
 /// First-run input. `db_path` is optional so it can default to the OS app-data dir.
@@ -83,6 +96,8 @@ impl ConfigStore {
             theme: input.theme.unwrap_or(Theme::System),
             password_enabled: false,
             user_name: input.user_name,
+            mcp_enabled: false,
+            mcp_port: DEFAULT_MCP_PORT,
         };
         self.save(&config)?;
         Ok(config)
@@ -115,6 +130,24 @@ impl ConfigStore {
             .load()?
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "config file not found"))?;
         config.password_enabled = enabled;
+        self.save(&config)
+    }
+
+    /// Toggle the `mcp_enabled` flag (used by the MCP commands).
+    pub fn set_mcp_enabled(&self, enabled: bool) -> Result<(), io::Error> {
+        let mut config = self
+            .load()?
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "config file not found"))?;
+        config.mcp_enabled = enabled;
+        self.save(&config)
+    }
+
+    /// Set the MCP server port (used by the MCP commands).
+    pub fn set_mcp_port(&self, port: u16) -> Result<(), io::Error> {
+        let mut config = self
+            .load()?
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "config file not found"))?;
+        config.mcp_port = port;
         self.save(&config)
     }
 

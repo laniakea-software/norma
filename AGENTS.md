@@ -85,6 +85,13 @@ which call it automatically) to regenerate both files. `bin/test` and `bin/lint`
 re-run `bin/gen-api` (`bin/dev`/`bin/build` do it automatically). Hand-written files alongside them are never
 touched. User-config values are runtime data, not constants: read them from the `get_config` command.
 
+### Command macros
+
+Commands in `core/commands/` are wrapped by `#[app_command]` (from the `norma-macros` crate): it adds dev-only
+call logging and, with an `mcp_read` / `mcp_write` argument, exposes the command as an MCP tool. Async commands
+cannot take an MCP marker. The expansion logic lives in `macros-core/` (unit-tested from `tests/`); see
+[DEVELOPMENT.md](DEVELOPMENT.md) ("MCP server") before changing markers or the macro.
+
 ### Generated file freshness
 
 A pre-commit hook (`gen-api-check`) runs `bin/gen-api --check` on every commit touching `core/`, the macro

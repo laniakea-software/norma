@@ -23,6 +23,10 @@ export type Config = {
   theme: Theme;
   password_enabled: boolean;
   user_name?: string | null;
+  /**  Whether the in-process MCP server is allowed to run (while the DB is open). */
+  mcp_enabled?: boolean;
+  /**  Port the MCP server binds to on 127.0.0.1. */
+  mcp_port?: number;
 };
 
 /**  First-run input. `db_path` is optional so it can default to the OS app-data dir. */
