@@ -2,7 +2,8 @@
 
 Checklist for turning this skeleton into your own app. Norma's identity is spread across manifests, constants,
 generated files, and docs — this list covers every touchpoint. Work through it top to bottom, then verify with
-the final sweep.
+the final sweep. Once renamed, the app repo is independent: it owns its copy of all the code (macro crates
+included) and is not expected to track this template.
 
 Pick your names first:
 

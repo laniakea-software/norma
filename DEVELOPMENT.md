@@ -4,6 +4,11 @@ How to set up the toolchain, dependencies, and linting for Norma, plus a compact
 commands, and key subsystems. This is the single tech doc. Norma is a runnable skeleton: it ships the foundation
 (local database, config store, auth, codegen, tooling) and no business logic — extend it with your own domain.
 
+Norma is a **starting point, not an upstream**. Apps are cloned from this repo and then own their copy of
+everything — the `macros/` crates included — and diverge freely. Generic improvements discovered in an app may
+occasionally be ported back here at the maintainer's discretion; there is no sync process and no expectation
+that copies stay identical.
+
 ## Project layout
 
 ```text
