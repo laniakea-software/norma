@@ -3,7 +3,8 @@
 Guidance for AI coding agents working in this repository.
 
 Norma is a **runnable skeleton for local-first desktop apps** (Tauri 2 + React + Rust + SQLite). It ships the
-shared foundation — encrypted local database, config store, optional password auth, codegen, tooling — and no
+shared foundation — encrypted local database, config store, optional password and biometric unlock, codegen,
+tooling — and no
 business logic. All data lives locally in SQLite — no backend server, no cloud dependency. Extend it with your
 own domain.
 

@@ -13,8 +13,8 @@ Start a new app from it, then add your own domain.
 ## What's included
 
 - **Local-first foundation** — SQLCipher-encrypted SQLite with embedded migrations, and an optional app password
-  (argon2id key derivation, OS keychain storage)
-- **Config store** — local JSON config (db path, language, theme, password flag) with atomic writes
+  (envelope encryption: random DEK, password-wrapped sidecar key file) with optional Touch ID unlock on macOS
+- **Config store** — local JSON config (db path, language, theme, password/biometric flags) with atomic writes
 - **Codegen** — `bin/gen-api` generates the Tauri command registration, TypeScript API bindings, and frontend
   constants from the Rust sources
 - **Proc macros** — `#[app_command]` (dev-only command logging) and `#[ts_export]` (Rust consts → TS constants)

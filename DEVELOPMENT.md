@@ -24,7 +24,7 @@ norma/
 ├── core/         # Rust backend (Cargo project root)
 │   ├── commands/ # #[tauri::command] functions (one module per API surface)
 │   ├── models/   # Domain types and enums (helpers only for now)
-│   ├── services/ # Tauri-free logic (db, config, auth)
+│   ├── services/ # Tauri-free logic (db, config, vault, biometrics)
 │   ├── migrations/  # SQL migrations (the data-model source of truth)
 │   ├── templates/   # Jinja templates for the generated lib.rs / bindings.rs / constants
 │   └── lib.rs, main.rs, bindings.rs, constants.rs, env.rs, migrations.rs, ts_export.rs
@@ -280,18 +280,31 @@ writes into `app/components/ui/`. Every component accepts a `className` prop (me
 in `app/lib/utils.ts`) and uses `data-slot` attributes for targeting and testing. Page-scoped components live
 next to their page under `app/pages/<page>/`.
 
-## Settings and password
+## Settings, password, and biometric unlock
 
 User settings live in a single local JSON file (`config.json` in the OS app-config dir), managed by the
 `ConfigStore` (`core/services/config.rs`) and exposed via the commands in `core/commands/config.rs`. The `Config`
-model holds `db_path`, `language`, `theme`, `password_enabled`, and an optional `user_name` — extend it with your
-own settings.
+model holds `db_path`, `language`, `theme`, `password_enabled`, `biometric_enabled`, and an optional `user_name` —
+extend it with your own settings.
 
 The app password is **optional**. When set, it gates app access (login) and encrypts the SQLite database via
-SQLCipher (an argon2id-derived key). The password hash is stored in the OS keychain; the encryption key is
-re-derived on demand and never persisted. Commands live in `core/commands/auth.rs`; the low-level encryption in
-`core/services/db.rs`. The keychain service name and the key-derivation salt are constants in
-`core/constants.rs` — **change them when renaming this skeleton** (see [RENAMING.md](RENAMING.md)).
+SQLCipher using **envelope encryption**: a random 32-byte data-encryption key (DEK) encrypts the database, and the
+DEK itself is wrapped with a key derived from the password (argon2id, random salt) and stored in a sidecar file
+next to the database (`<db file>.key`). Changing the password only re-wraps the DEK — the database is not
+re-encrypted. Commands live in `core/commands/auth.rs`; the wrap/unwrap logic in `core/services/vault.rs`; the
+low-level SQLCipher operations in `core/services/db.rs`.
+
+**Biometric unlock** (macOS only) complements the password: `core/services/biometrics.rs` gates access with a
+Touch ID prompt (LAContext) and then reads the DEK from a plain keychain item; Windows and Linux report
+`biometric_unsupported`. Commands live in `core/commands/biometrics.rs`. Password arguments in commands use the
+`SecretString` newtype (`core/commands/mod.rs`) so dev command logs redact them.
+
+Database **storage** commands (`core/commands/db.rs`): `inspect_db` (path + encryption status of any DB file),
+`open_existing_db` (switch to another DB, prompting for its password if encrypted), and `move_db` (relocate the
+current DB, re-encrypting if needed).
+
+The keychain service name is a constant in `core/constants.rs` — **change it when renaming this skeleton** (see
+[RENAMING.md](RENAMING.md)). The sidecar file name derives from `DB_FILE_NAME` automatically.
 
 ## Renaming this skeleton
 
