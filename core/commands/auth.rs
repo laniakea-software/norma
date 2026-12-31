@@ -3,91 +3,70 @@ use norma_macros::app_command;
 use tauri::{AppHandle, State};
 
 use super::db::DbState;
-use super::with_db;
-use super::{config_store, db_path};
-use crate::services::auth::{
-    derive_db_encryption_key, hash_password, verify_password as verify_hash, KeychainPasswordStore, PasswordStore,
-};
+use super::{config_store, db_path, vault_err, with_db};
 use crate::services::db::Database;
+use crate::services::vault::{delete_key_file, generate_dek, read_key_file, unwrap_dek, wrap_dek, write_key_file};
 
-/// Set the app password: store its hash in the keychain and encrypt the open database with a key derived from it.
+/// Set the app password: generate a random DEK, wrap it with a key derived from the password,
+/// write the sidecar key file, and encrypt the open database with the DEK.
 ///
-/// This is a global action. `set_password` replaces the database file, so the connection is re-opened with the new key
-/// afterwards.
+/// This is a global action. `Database::set_password` replaces the database file, so the
+/// connection is re-opened with the DEK afterwards. The sidecar is written before the database
+/// is encrypted and removed again if the encryption fails, so a failure never leaves an
+/// encrypted database without its key file.
 #[app_command]
 #[specta::specta]
 pub fn set_password(app: AppHandle, state: State<DbState>, password: String) -> Result<(), String> {
-    let hash = hash_password(&password).map_err(|e| e.to_string())?;
-    KeychainPasswordStore::new().set(&hash).map_err(|e| e.to_string())?;
-    let key = derive_db_encryption_key(&password).map_err(|e| e.to_string())?;
     let path = db_path(&app)?;
-    with_db(&state, |db| db.set_password(&key).map_err(|e| e.to_string()))?;
-    let db = Database::open(&path, Some(&key)).map_err(|e| e.to_string())?;
+    let dek = generate_dek().map_err(vault_err)?;
+    let key_file = wrap_dek(&dek, &password).map_err(vault_err)?;
+    write_key_file(&path, &key_file).map_err(vault_err)?;
+    if let Err(e) = with_db(&state, |db| db.set_password(&dek).map_err(|e| e.to_string())) {
+        let _ = delete_key_file(&path);
+        return Err(e);
+    }
+    let db = Database::open(&path, Some(&*dek)).map_err(|e| e.to_string())?;
     *state.lock().unwrap() = Some(db);
     config_store(&app)?
         .set_password_enabled(true)
         .map_err(|e| e.to_string())
 }
 
-/// Change the app password: verify the current one, re-encrypt the open database with a key derived from the new one,
-/// and store the new hash in the keychain.
+/// Change the app password: unwrap the DEK with the current password, then re-wrap it with a
+/// key derived from the new password (fresh salt) and rewrite the sidecar key file.
 ///
-/// This is a global action. `update_password` re-encrypts the database in place (`PRAGMA rekey`), so the connection is
-/// re-opened with the new key afterwards.
+/// The database itself is never re-encrypted: the DEK is unchanged, so the open connection
+/// stays valid and the database file is not touched.
 #[app_command]
 #[specta::specta]
-pub fn update_password(
-    app: AppHandle,
-    state: State<DbState>,
-    current: String,
-    new_password: String,
-) -> Result<(), String> {
-    let store = KeychainPasswordStore::new();
-    let hash = store.get().map_err(|e| e.to_string())?;
-    match hash {
-        Some(h) if verify_hash(&current, &h).map_err(|e| e.to_string())? => {}
-        _ => return Err("incorrect_password".to_string()),
-    }
-    let new_hash = hash_password(&new_password).map_err(|e| e.to_string())?;
-    let new_key = derive_db_encryption_key(&new_password).map_err(|e| e.to_string())?;
+pub fn update_password(app: AppHandle, current: String, new_password: String) -> Result<(), String> {
     let path = db_path(&app)?;
-    with_db(&state, |db| db.update_password(&new_key).map_err(|e| e.to_string()))?;
-    // `update_password` re-encrypts in place, so re-open with the new key.
-    let db = Database::open(&path, Some(&new_key)).map_err(|e| e.to_string())?;
-    *state.lock().unwrap() = Some(db);
-    store.set(&new_hash).map_err(|e| e.to_string())
+    let key_file = read_key_file(&path)
+        .map_err(vault_err)?
+        .ok_or_else(|| "key_file_missing".to_string())?;
+    let dek = unwrap_dek(&key_file, &current).map_err(vault_err)?;
+    let new_key_file = wrap_dek(&dek, &new_password).map_err(vault_err)?;
+    write_key_file(&path, &new_key_file).map_err(vault_err)
 }
 
-/// Compare a plaintext password against the stored hash.
-#[app_command]
-#[specta::specta]
-pub fn verify_password(password: String) -> Result<bool, String> {
-    let store = KeychainPasswordStore::new();
-    match store.get().map_err(|e| e.to_string())? {
-        Some(hash) => verify_hash(&password, &hash).map_err(|e| e.to_string()),
-        None => Ok(false),
-    }
-}
-
-/// Remove the app password: verify it, decrypt the open database, and clear the keychain hash.
+/// Remove the app password: verify it by unwrapping the DEK, decrypt the open database,
+/// delete the sidecar key file, and clear the config flag.
 ///
-/// This is a global action. `remove_password` replaces the database file, so the connection is re-opened as plaintext
-/// afterwards.
+/// This is a global action. `Database::remove_password` replaces the database file, so the
+/// connection is re-opened as plaintext afterwards. The sidecar is deleted only after the
+/// decryption succeeds.
 #[app_command]
 #[specta::specta]
 pub fn remove_password(app: AppHandle, state: State<DbState>, password: String) -> Result<(), String> {
-    let store = KeychainPasswordStore::new();
-    let hash = store.get().map_err(|e| e.to_string())?;
-    match hash {
-        Some(h) if verify_hash(&password, &h).map_err(|e| e.to_string())? => {}
-        _ => return Err("incorrect_password".to_string()),
-    }
     let path = db_path(&app)?;
+    let key_file = read_key_file(&path)
+        .map_err(vault_err)?
+        .ok_or_else(|| "key_file_missing".to_string())?;
+    unwrap_dek(&key_file, &password).map_err(vault_err)?;
     with_db(&state, |db| db.remove_password().map_err(|e| e.to_string()))?;
-    // `remove_password` replaces the file, so re-open the plaintext database.
     let db = Database::open(&path, None).map_err(|e| e.to_string())?;
     *state.lock().unwrap() = Some(db);
-    store.delete().map_err(|e| e.to_string())?;
+    delete_key_file(&path).map_err(vault_err)?;
     config_store(&app)?
         .set_password_enabled(false)
         .map_err(|e| e.to_string())

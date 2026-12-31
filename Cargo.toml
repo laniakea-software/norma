@@ -40,7 +40,8 @@ specta-typescript = ">=0.0.12"
 argon2 = { version = "0.6", features = ["rand_core"] }
 rand_core = "0.10"
 getrandom = { version = "0.4", features = ["sys_rng"] }
-keyring = "4"
+chacha20poly1305 = { version = "0.10", default-features = false, features = ["alloc"] }
+zeroize = "1"
 rusqlite = { version = "0.40", features = ["bundled-sqlcipher-vendored-openssl", "chrono"] }
 refinery = { version = "0.10", features = ["rusqlite", "int8-versions"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }

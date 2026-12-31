@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
-use norma_lib::services::auth::derive_db_encryption_key;
 use norma_lib::services::db::Database;
+use norma_lib::services::vault::generate_dek;
 
 use crate::core::fixtures::TestDb;
 
@@ -41,15 +41,15 @@ fn open_creates_file_and_runs_initial_migration() {
 fn set_password_encrypts_database() {
     let dir = temp_dir("setpw");
     let path = dir.join("norma.db");
-    let key = derive_db_encryption_key("hunter2").unwrap();
+    let dek = generate_dek().unwrap();
 
     let db = Database::open(&path, None).unwrap();
-    db.set_password(&key).unwrap();
+    db.set_password(&dek).unwrap();
     drop(db);
 
     // Opening without the key fails; with the key it succeeds.
     assert!(Database::open(&path, None).is_err());
-    let db2 = Database::open(&path, Some(&key)).unwrap();
+    let db2 = Database::open(&path, Some(&*dek)).unwrap();
     assert_eq!(api_keys_count(&db2), 0);
 }
 
@@ -57,63 +57,20 @@ fn set_password_encrypts_database() {
 fn remove_password_decrypts_database() {
     let dir = temp_dir("rmpw");
     let path = dir.join("norma.db");
-    let key = derive_db_encryption_key("hunter2").unwrap();
+    let dek = generate_dek().unwrap();
 
     let db = Database::open(&path, None).unwrap();
-    db.set_password(&key).unwrap();
+    db.set_password(&dek).unwrap();
     drop(db);
 
     // Open with the key, then remove the password.
-    let db2 = Database::open(&path, Some(&key)).unwrap();
+    let db2 = Database::open(&path, Some(&*dek)).unwrap();
     db2.remove_password().unwrap();
     drop(db2);
 
     // Now it opens without a key.
     let db3 = Database::open(&path, None).unwrap();
     assert_eq!(api_keys_count(&db3), 0);
-}
-
-#[test]
-fn derive_db_encryption_key_is_deterministic_and_32_bytes() {
-    let a = derive_db_encryption_key("s3cret").unwrap();
-    let b = derive_db_encryption_key("s3cret").unwrap();
-    assert_eq!(a.len(), 32);
-    assert_eq!(a, b);
-
-    let c = derive_db_encryption_key("different").unwrap();
-    assert_ne!(a, c);
-}
-
-#[test]
-fn update_password_re_encrypts_in_place() {
-    let dir = temp_dir("updatepw");
-    let path = dir.join("norma.db");
-    let key1 = derive_db_encryption_key("old-password").unwrap();
-    let key2 = derive_db_encryption_key("new-password").unwrap();
-
-    let db = Database::open(&path, None).unwrap();
-    db.conn()
-        .execute(
-            "INSERT INTO api_keys (name, token_hash, scope) VALUES ('test', 'hash', 'read')",
-            [],
-        )
-        .unwrap();
-    db.set_password(&key1).unwrap();
-    drop(db);
-
-    // Reopen with key1, then re-encrypt with key2.
-    let db2 = Database::open(&path, Some(&key1)).unwrap();
-    db2.update_password(&key2).unwrap();
-    drop(db2);
-
-    // The old key no longer works; the new key does, and data is intact.
-    assert!(Database::open(&path, Some(&key1)).is_err());
-    let db3 = Database::open(&path, Some(&key2)).unwrap();
-    let name: String = db3
-        .conn()
-        .query_row("SELECT name FROM api_keys WHERE token_hash = 'hash'", [], |r| r.get(0))
-        .unwrap();
-    assert_eq!(name, "test");
 }
 
 #[test]

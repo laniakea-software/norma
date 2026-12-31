@@ -8,17 +8,62 @@ export const commands = {
   /**
    *  Open and migrate the database at the configured `db_path`, keeping it in state.
    *
-   *  When a password is given, it is verified against the keychain hash and used to
-   *  derive the key that unlocks the encrypted database.
+   *  When a sidecar key file exists next to the database, the password unwraps the DEK that
+   *  unlocks it; without a sidecar the database is plaintext and any password is ignored.
+   *  A stale sidecar next to a plaintext database (interrupted set/remove password) is healed
+   *  by `unlock_key`. The config flag is synced best-effort to the sidecar's presence, so a
+   *  flag drifted by an interrupted operation self-heals on the next launch.
    */
   openDb: (password: string | null, options?: InvokeOptions) =>
     __TAURI_INVOKE<null>("open_db", { password }, options),
   /**  Report whether the database is open and whether it is password-encrypted. */
   getDbStatus: (options?: InvokeOptions) =>
     __TAURI_INVOKE<DbStatus>("get_db_status", undefined, options),
+  /**
+   *  Inspect a folder for an existing database without opening it into state.
+   *
+   *  `exists` reports whether `path/<DB_FILE_NAME>` is present. `encrypted` is a heuristic: a plaintext
+   *  SQLite file answers a `sqlite_master` query, while an encrypted (or corrupt) file does not.
+   *  `has_key_file` reports whether the sidecar key file sits next to the database; it is the
+   *  authoritative signal that the database is password-protected.
+   */
+  inspectDb: (path: string, options?: InvokeOptions) =>
+    __TAURI_INVOKE<DbInspect>("inspect_db", { path }, options),
+  /**
+   *  Open an existing database at `path/<DB_FILE_NAME>` and swap it into state.
+   *
+   *  Used by the welcome tour to reuse a database the user already has (e.g. copied to a new
+   *  machine, sidecar key file included). When a sidecar sits next to the database, the password
+   *  unwraps the DEK; without one the file is opened as plaintext. The existing database is never
+   *  re-encrypted here. The config flag is synced to the sidecar's presence.
+   */
+  openExistingDb: (
+    path: string,
+    password: string | null,
+    options?: InvokeOptions,
+  ) => __TAURI_INVOKE<null>("open_existing_db", { path, password }, options),
+  /**
+   *  Relocate the database file to `new_dir`, keeping the same file name.
+   *
+   *  The file is copied (never moved in place) so the original stays intact until the copy is
+   *  verified open; the old file is removed only after the new database is confirmed working.
+   *  The sidecar key file travels with the database: it is copied to the new folder first, and
+   *  the old one is deleted only after the move succeeds.
+   *
+   *  When password protection is enabled, the current password is required: it unwraps the DEK
+   *  needed to reopen the copy for verification.
+   */
+  moveDb: (newDir: string, password: string | null, options?: InvokeOptions) =>
+    __TAURI_INVOKE<null>("move_db", { newDir, password }, options),
 };
 
 /* Types */
+export type DbInspect = {
+  exists: boolean;
+  encrypted: boolean;
+  has_key_file: boolean;
+};
+
 export type DbStatus = {
   open: boolean;
   encrypted: boolean;

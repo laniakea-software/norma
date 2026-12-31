@@ -13,6 +13,7 @@ use crate::constants::CONFIG_FILE_NAME;
 use crate::env::Env;
 use crate::services::config::ConfigStore;
 use crate::services::db::Database;
+use crate::services::vault::VaultError;
 
 use db::DbState;
 
@@ -187,4 +188,15 @@ pub(crate) fn db_path(app: &AppHandle) -> Result<PathBuf, String> {
         .map_err(|e| e.to_string())?
         .ok_or_else(|| "config not created yet".to_string())?;
     Ok(config.db_path)
+}
+
+/// Map a vault error to a command error string; the stable codes are what the
+/// frontend maps to localized messages.
+pub(crate) fn vault_err(e: VaultError) -> String {
+    match e {
+        VaultError::WrongPassword => "incorrect_password".to_string(),
+        VaultError::PasswordRequired => "password_required".to_string(),
+        VaultError::KeyFileMissing => "key_file_missing".to_string(),
+        other => other.to_string(),
+    }
 }

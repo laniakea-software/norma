@@ -46,7 +46,6 @@ pub fn export_auth() -> Result<(), Box<dyn std::error::Error>> {
         builder().commands(collect_commands![
             commands::auth::set_password,
             commands::auth::update_password,
-            commands::auth::verify_password,
             commands::auth::remove_password,
         ]),
         "auth",
@@ -68,7 +67,13 @@ pub fn export_config() -> Result<(), Box<dyn std::error::Error>> {
 /// Export the db command module to `app/lib/api/db.ts`.
 pub fn export_db() -> Result<(), Box<dyn std::error::Error>> {
     export_module(
-        builder().commands(collect_commands![commands::db::open_db, commands::db::get_db_status,]),
+        builder().commands(collect_commands![
+            commands::db::open_db,
+            commands::db::get_db_status,
+            commands::db::inspect_db,
+            commands::db::open_existing_db,
+            commands::db::move_db,
+        ]),
         "db",
     )
 }

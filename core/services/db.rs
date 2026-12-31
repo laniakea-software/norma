@@ -121,16 +121,6 @@ impl Database {
         self.swap_in(&tmp)
     }
 
-    /// Re-encrypt the already-encrypted database with `new_key` (SQLCipher `PRAGMA rekey`).
-    ///
-    /// The connection is already open with the current key, so `PRAGMA rekey` re-encrypts in place in a single
-    /// operation. The caller must re-open the database afterwards.
-    pub fn update_password(&self, new_key: &[u8; 32]) -> Result<(), DbError> {
-        self.conn
-            .pragma_update(None, "rekey", hex_key(new_key))
-            .map_err(DbError::Sql)
-    }
-
     /// Relocate the database file to `new_path`, returning the opened database at the new location.
     ///
     /// The file is copied (never moved in place) so the original stays intact until the copy is verified open. The old

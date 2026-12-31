@@ -6,19 +6,22 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 /** Commands */
 export const commands = {
   /**
-   *  Set the app password: store its hash in the keychain and encrypt the open database with a key derived from it.
+   *  Set the app password: generate a random DEK, wrap it with a key derived from the password,
+   *  write the sidecar key file, and encrypt the open database with the DEK.
    *
-   *  This is a global action. `set_password` replaces the database file, so the connection is re-opened with the new key
-   *  afterwards.
+   *  This is a global action. `Database::set_password` replaces the database file, so the
+   *  connection is re-opened with the DEK afterwards. The sidecar is written before the database
+   *  is encrypted and removed again if the encryption fails, so a failure never leaves an
+   *  encrypted database without its key file.
    */
   setPassword: (password: string, options?: InvokeOptions) =>
     __TAURI_INVOKE<null>("set_password", { password }, options),
   /**
-   *  Change the app password: verify the current one, re-encrypt the open database with a key derived from the new one,
-   *  and store the new hash in the keychain.
+   *  Change the app password: unwrap the DEK with the current password, then re-wrap it with a
+   *  key derived from the new password (fresh salt) and rewrite the sidecar key file.
    *
-   *  This is a global action. `update_password` re-encrypts the database in place (`PRAGMA rekey`), so the connection is
-   *  re-opened with the new key afterwards.
+   *  The database itself is never re-encrypted: the DEK is unchanged, so the open connection
+   *  stays valid and the database file is not touched.
    */
   updatePassword: (
     current: string,
@@ -26,14 +29,13 @@ export const commands = {
     options?: InvokeOptions,
   ) =>
     __TAURI_INVOKE<null>("update_password", { current, newPassword }, options),
-  /**  Compare a plaintext password against the stored hash. */
-  verifyPassword: (password: string, options?: InvokeOptions) =>
-    __TAURI_INVOKE<boolean>("verify_password", { password }, options),
   /**
-   *  Remove the app password: verify it, decrypt the open database, and clear the keychain hash.
+   *  Remove the app password: verify it by unwrapping the DEK, decrypt the open database,
+   *  delete the sidecar key file, and clear the config flag.
    *
-   *  This is a global action. `remove_password` replaces the database file, so the connection is re-opened as plaintext
-   *  afterwards.
+   *  This is a global action. `Database::remove_password` replaces the database file, so the
+   *  connection is re-opened as plaintext afterwards. The sidecar is deleted only after the
+   *  decryption succeeds.
    */
   removePassword: (password: string, options?: InvokeOptions) =>
     __TAURI_INVOKE<null>("remove_password", { password }, options),
