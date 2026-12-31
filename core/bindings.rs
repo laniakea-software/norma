@@ -52,6 +52,19 @@ pub fn export_auth() -> Result<(), Box<dyn std::error::Error>> {
     )
 }
 
+/// Export the biometrics command module to `app/lib/api/biometrics.ts`.
+pub fn export_biometrics() -> Result<(), Box<dyn std::error::Error>> {
+    export_module(
+        builder().commands(collect_commands![
+            commands::biometrics::get_biometric_status,
+            commands::biometrics::enable_biometric_unlock,
+            commands::biometrics::disable_biometric_unlock,
+            commands::biometrics::open_db_biometric,
+        ]),
+        "biometrics",
+    )
+}
+
 /// Export the config command module to `app/lib/api/config.ts`.
 pub fn export_config() -> Result<(), Box<dyn std::error::Error>> {
     export_module(
@@ -99,6 +112,7 @@ pub fn export_mcp() -> Result<(), Box<dyn std::error::Error>> {
 pub fn export_all() -> Result<(), Box<dyn std::error::Error>> {
     export_api_keys()?;
     export_auth()?;
+    export_biometrics()?;
     export_config()?;
     export_db()?;
     export_examples()?;
@@ -114,6 +128,7 @@ pub fn export_by_name(module: &str) -> Result<(), Box<dyn std::error::Error>> {
     match module {
         "api_keys" => export_api_keys(),
         "auth" => export_auth(),
+        "biometrics" => export_biometrics(),
         "config" => export_config(),
         "db" => export_db(),
         "examples" => export_examples(),

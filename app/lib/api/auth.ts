@@ -12,7 +12,8 @@ export const commands = {
    *  This is a global action. `Database::set_password` replaces the database file, so the
    *  connection is re-opened with the DEK afterwards. The sidecar is written before the database
    *  is encrypted and removed again if the encryption fails, so a failure never leaves an
-   *  encrypted database without its key file.
+   *  encrypted database without its key file. A fresh DEK invalidates any enrolled biometric
+   *  unlock: the keychain item is deleted and the config flag cleared.
    */
   setPassword: (password: string, options?: InvokeOptions) =>
     __TAURI_INVOKE<null>("set_password", { password }, options),
@@ -35,7 +36,8 @@ export const commands = {
    *
    *  This is a global action. `Database::remove_password` replaces the database file, so the
    *  connection is re-opened as plaintext afterwards. The sidecar is deleted only after the
-   *  decryption succeeds.
+   *  decryption succeeds. Biometric unlock is dropped too: the plaintext database needs no DEK,
+   *  so the keychain item is deleted and the config flag cleared.
    */
   removePassword: (password: string, options?: InvokeOptions) =>
     __TAURI_INVOKE<null>("remove_password", { password }, options),

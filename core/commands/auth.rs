@@ -4,6 +4,7 @@ use tauri::{AppHandle, State};
 
 use super::db::DbState;
 use super::{config_store, db_path, vault_err, with_db};
+use crate::services::biometrics;
 use crate::services::db::Database;
 use crate::services::vault::{delete_key_file, generate_dek, read_key_file, unwrap_dek, wrap_dek, write_key_file};
 
@@ -13,7 +14,8 @@ use crate::services::vault::{delete_key_file, generate_dek, read_key_file, unwra
 /// This is a global action. `Database::set_password` replaces the database file, so the
 /// connection is re-opened with the DEK afterwards. The sidecar is written before the database
 /// is encrypted and removed again if the encryption fails, so a failure never leaves an
-/// encrypted database without its key file.
+/// encrypted database without its key file. A fresh DEK invalidates any enrolled biometric
+/// unlock: the keychain item is deleted and the config flag cleared.
 #[app_command]
 #[specta::specta]
 pub fn set_password(app: AppHandle, state: State<DbState>, password: String) -> Result<(), String> {
@@ -27,9 +29,11 @@ pub fn set_password(app: AppHandle, state: State<DbState>, password: String) -> 
     }
     let db = Database::open(&path, Some(&*dek)).map_err(|e| e.to_string())?;
     *state.lock().unwrap() = Some(db);
-    config_store(&app)?
-        .set_password_enabled(true)
-        .map_err(|e| e.to_string())
+    // The DEK changed: any previously enrolled biometric item holds a stale DEK.
+    let _ = biometrics::production_store().delete_dek();
+    let store = config_store(&app)?;
+    store.set_biometric_enabled(false).map_err(|e| e.to_string())?;
+    store.set_password_enabled(true).map_err(|e| e.to_string())
 }
 
 /// Change the app password: unwrap the DEK with the current password, then re-wrap it with a
@@ -54,7 +58,8 @@ pub fn update_password(app: AppHandle, current: String, new_password: String) ->
 ///
 /// This is a global action. `Database::remove_password` replaces the database file, so the
 /// connection is re-opened as plaintext afterwards. The sidecar is deleted only after the
-/// decryption succeeds.
+/// decryption succeeds. Biometric unlock is dropped too: the plaintext database needs no DEK,
+/// so the keychain item is deleted and the config flag cleared.
 #[app_command]
 #[specta::specta]
 pub fn remove_password(app: AppHandle, state: State<DbState>, password: String) -> Result<(), String> {
@@ -67,7 +72,8 @@ pub fn remove_password(app: AppHandle, state: State<DbState>, password: String) 
     let db = Database::open(&path, None).map_err(|e| e.to_string())?;
     *state.lock().unwrap() = Some(db);
     delete_key_file(&path).map_err(vault_err)?;
-    config_store(&app)?
-        .set_password_enabled(false)
-        .map_err(|e| e.to_string())
+    let _ = biometrics::production_store().delete_dek();
+    let store = config_store(&app)?;
+    store.set_biometric_enabled(false).map_err(|e| e.to_string())?;
+    store.set_password_enabled(false).map_err(|e| e.to_string())
 }

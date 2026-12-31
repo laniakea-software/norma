@@ -1,5 +1,6 @@
 pub mod api_keys;
 pub mod auth;
+pub mod biometrics;
 pub mod config;
 pub mod db;
 pub mod examples;
@@ -11,6 +12,7 @@ use tauri::{AppHandle, Manager};
 
 use crate::constants::CONFIG_FILE_NAME;
 use crate::env::Env;
+use crate::services::biometrics::BiometricError;
 use crate::services::config::ConfigStore;
 use crate::services::db::Database;
 use crate::services::vault::VaultError;
@@ -198,5 +200,18 @@ pub(crate) fn vault_err(e: VaultError) -> String {
         VaultError::PasswordRequired => "password_required".to_string(),
         VaultError::KeyFileMissing => "key_file_missing".to_string(),
         other => other.to_string(),
+    }
+}
+
+/// Map a biometric error to a command error string; the stable codes are what the
+/// frontend maps to localized messages and fallback behavior.
+pub(crate) fn biometric_err(e: BiometricError) -> String {
+    match e {
+        BiometricError::NotEnrolled => "biometric_not_enrolled".to_string(),
+        BiometricError::Cancelled => "biometric_cancelled".to_string(),
+        BiometricError::Unavailable => "biometric_unavailable".to_string(),
+        BiometricError::Unsupported => "biometric_unsupported".to_string(),
+        BiometricError::Keychain(_) | BiometricError::Gate(_) => "biometric_error".to_string(),
+        BiometricError::Vault(v) => vault_err(v),
     }
 }

@@ -142,3 +142,40 @@ fn load_defaults_user_name_when_absent() {
     let config = store.load().unwrap().unwrap();
     assert_eq!(config.user_name, None);
 }
+
+#[test]
+fn load_defaults_biometric_enabled_when_absent() {
+    let dir = temp_dir("legacy-biometric");
+    let store = store_in(&dir);
+    // A config written before the biometric_enabled field existed.
+    let legacy = r#"{"db_path":"norma.db","language":"en","theme":"system","password_enabled":true}"#;
+    std::fs::write(store.path(), legacy).unwrap();
+
+    let config = store.load().unwrap().unwrap();
+
+    assert!(config.password_enabled);
+    assert!(!config.biometric_enabled);
+}
+
+#[test]
+fn set_biometric_enabled_round_trip() {
+    let dir = temp_dir("biometric-set");
+    let store = store_in(&dir);
+    store
+        .create(
+            ConfigInput {
+                db_path: Some(dir.join("d.db")),
+                language: None,
+                theme: None,
+                user_name: None,
+            },
+            dir.join("default.db"),
+        )
+        .unwrap();
+
+    store.set_biometric_enabled(true).unwrap();
+
+    let config = store.load().unwrap().unwrap();
+    assert!(config.biometric_enabled);
+    assert!(!config.password_enabled);
+}

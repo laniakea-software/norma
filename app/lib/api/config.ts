@@ -22,6 +22,8 @@ export type Config = {
   language: Language;
   theme: Theme;
   password_enabled: boolean;
+  /**  Whether biometric (Touch ID) unlock is enabled. macOS only; requires password protection. */
+  biometric_enabled?: boolean;
   user_name?: string | null;
   /**  Whether the in-process MCP server is allowed to run (while the DB is open). */
   mcp_enabled?: boolean;

@@ -54,6 +54,14 @@ schemars = { version = "1", features = ["chrono04"] }
 axum = "0.8"
 rmcp = { version = "3.17", features = ["server", "transport-streamable-http-server"] }
 
+# Keychain item + LocalAuthentication (Touch ID) gate for biometric unlock (macOS only).
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = "3.7"
+objc2-local-authentication = "0.3.2"
+objc2-foundation = { version = "0.3.2", features = ["NSString", "NSError"] }
+objc2 = "0.6"
+block2 = "0.6"
+
 [dev-dependencies]
 norma-macros-core = { path = "macros-core" }
 specta-serde = "0.0.15"

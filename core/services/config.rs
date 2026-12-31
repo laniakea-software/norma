@@ -28,6 +28,9 @@ pub struct Config {
     pub language: Language,
     pub theme: Theme,
     pub password_enabled: bool,
+    /// Whether biometric (Touch ID) unlock is enabled. macOS only; requires password protection.
+    #[serde(default)]
+    pub biometric_enabled: bool,
     #[serde(default)]
     pub user_name: Option<String>,
     /// Whether the in-process MCP server is allowed to run (while the DB is open).
@@ -95,6 +98,7 @@ impl ConfigStore {
             language: input.language.unwrap_or(Language::En),
             theme: input.theme.unwrap_or(Theme::System),
             password_enabled: false,
+            biometric_enabled: false,
             user_name: input.user_name,
             mcp_enabled: false,
             mcp_port: DEFAULT_MCP_PORT,
@@ -130,6 +134,15 @@ impl ConfigStore {
             .load()?
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "config file not found"))?;
         config.password_enabled = enabled;
+        self.save(&config)
+    }
+
+    /// Toggle the `biometric_enabled` flag (used by the biometric commands).
+    pub fn set_biometric_enabled(&self, enabled: bool) -> Result<(), io::Error> {
+        let mut config = self
+            .load()?
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "config file not found"))?;
+        config.biometric_enabled = enabled;
         self.save(&config)
     }
 
