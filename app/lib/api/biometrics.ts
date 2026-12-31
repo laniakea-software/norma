@@ -23,7 +23,7 @@ export const commands = {
    *
    *  Requires password protection to be enabled.
    */
-  enableBiometricUnlock: (password: string, options?: InvokeOptions) =>
+  enableBiometricUnlock: (password: SecretString, options?: InvokeOptions) =>
     __TAURI_INVOKE<null>("enable_biometric_unlock", { password }, options),
   /**
    *  Disable biometric unlock: delete the keychain item and clear the config flag.
@@ -52,3 +52,14 @@ export type BiometricStatus = {
   enabled: boolean;
   available: boolean;
 };
+
+/**
+ *  A command argument that must never appear in cleartext in logs (passwords, tokens).
+ *
+ *  `Debug` redacts the value, so the dev-only call logging below — which formats the argument
+ *  tuple with `{:?}` — prints `<redacted>` instead of the secret. `Display` is deliberately not
+ *  implemented, so an accidental `format!("{}", arg)` fails to compile rather than leaking.
+ *  Dereferences to `str` so command bodies use it like a `String`; deserializes from a plain
+ *  string and exports to TypeScript as `string`.
+ */
+export type SecretString = string;

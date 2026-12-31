@@ -8,6 +8,8 @@ pub mod mcp;
 
 use std::path::PathBuf;
 
+use serde::Deserialize;
+use specta::Type;
 use tauri::{AppHandle, Manager};
 
 use crate::constants::CONFIG_FILE_NAME;
@@ -111,8 +113,39 @@ fn log_prefix() -> String {
     }
 }
 
+/// A command argument that must never appear in cleartext in logs (passwords, tokens).
+///
+/// `Debug` redacts the value, so the dev-only call logging below — which formats the argument
+/// tuple with `{:?}` — prints `<redacted>` instead of the secret. `Display` is deliberately not
+/// implemented, so an accidental `format!("{}", arg)` fails to compile rather than leaking.
+/// Dereferences to `str` so command bodies use it like a `String`; deserializes from a plain
+/// string and exports to TypeScript as `string`.
+#[derive(Deserialize, Type)]
+pub struct SecretString(#[specta(type = String)] String);
+
+impl From<String> for SecretString {
+    fn from(value: String) -> Self {
+        Self(value)
+    }
+}
+
+impl std::ops::Deref for SecretString {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for SecretString {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("<redacted>")
+    }
+}
+
 /// Log the start of a command invocation (dev only). `args` is the tuple of the
-/// command's data arguments; `State`/`AppHandle` are excluded by the macro.
+/// command's data arguments; `State`/`AppHandle` are excluded by the macro. Secret-bearing
+/// arguments use `SecretString`, whose `Debug` redacts the value.
 pub(crate) fn log_command_start(name: &str, args: &dyn std::fmt::Debug) {
     if Env::current().is_dev() {
         eprintln!(

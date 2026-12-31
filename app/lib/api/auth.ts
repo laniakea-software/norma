@@ -15,7 +15,7 @@ export const commands = {
    *  encrypted database without its key file. A fresh DEK invalidates any enrolled biometric
    *  unlock: the keychain item is deleted and the config flag cleared.
    */
-  setPassword: (password: string, options?: InvokeOptions) =>
+  setPassword: (password: SecretString, options?: InvokeOptions) =>
     __TAURI_INVOKE<null>("set_password", { password }, options),
   /**
    *  Change the app password: unwrap the DEK with the current password, then re-wrap it with a
@@ -25,8 +25,8 @@ export const commands = {
    *  stays valid and the database file is not touched.
    */
   updatePassword: (
-    current: string,
-    newPassword: string,
+    current: SecretString,
+    newPassword: SecretString,
     options?: InvokeOptions,
   ) =>
     __TAURI_INVOKE<null>("update_password", { current, newPassword }, options),
@@ -39,6 +39,18 @@ export const commands = {
    *  decryption succeeds. Biometric unlock is dropped too: the plaintext database needs no DEK,
    *  so the keychain item is deleted and the config flag cleared.
    */
-  removePassword: (password: string, options?: InvokeOptions) =>
+  removePassword: (password: SecretString, options?: InvokeOptions) =>
     __TAURI_INVOKE<null>("remove_password", { password }, options),
 };
+
+/* Types */
+/**
+ *  A command argument that must never appear in cleartext in logs (passwords, tokens).
+ *
+ *  `Debug` redacts the value, so the dev-only call logging below — which formats the argument
+ *  tuple with `{:?}` — prints `<redacted>` instead of the secret. `Display` is deliberately not
+ *  implemented, so an accidental `format!("{}", arg)` fails to compile rather than leaking.
+ *  Dereferences to `str` so command bodies use it like a `String`; deserializes from a plain
+ *  string and exports to TypeScript as `string`.
+ */
+export type SecretString = string;

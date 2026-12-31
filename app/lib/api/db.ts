@@ -14,7 +14,7 @@ export const commands = {
    *  by `unlock_key`. The config flag is synced best-effort to the sidecar's presence, so a
    *  flag drifted by an interrupted operation self-heals on the next launch.
    */
-  openDb: (password: string | null, options?: InvokeOptions) =>
+  openDb: (password: SecretString | null, options?: InvokeOptions) =>
     __TAURI_INVOKE<null>("open_db", { password }, options),
   /**  Report whether the database is open and whether it is password-encrypted. */
   getDbStatus: (options?: InvokeOptions) =>
@@ -39,7 +39,7 @@ export const commands = {
    */
   openExistingDb: (
     path: string,
-    password: string | null,
+    password: SecretString | null,
     options?: InvokeOptions,
   ) => __TAURI_INVOKE<null>("open_existing_db", { path, password }, options),
   /**
@@ -53,8 +53,11 @@ export const commands = {
    *  When password protection is enabled, the current password is required: it unwraps the DEK
    *  needed to reopen the copy for verification.
    */
-  moveDb: (newDir: string, password: string | null, options?: InvokeOptions) =>
-    __TAURI_INVOKE<null>("move_db", { newDir, password }, options),
+  moveDb: (
+    newDir: string,
+    password: SecretString | null,
+    options?: InvokeOptions,
+  ) => __TAURI_INVOKE<null>("move_db", { newDir, password }, options),
 };
 
 /* Types */
@@ -68,3 +71,14 @@ export type DbStatus = {
   open: boolean;
   encrypted: boolean;
 };
+
+/**
+ *  A command argument that must never appear in cleartext in logs (passwords, tokens).
+ *
+ *  `Debug` redacts the value, so the dev-only call logging below — which formats the argument
+ *  tuple with `{:?}` — prints `<redacted>` instead of the secret. `Display` is deliberately not
+ *  implemented, so an accidental `format!("{}", arg)` fails to compile rather than leaking.
+ *  Dereferences to `str` so command bodies use it like a `String`; deserializes from a plain
+ *  string and exports to TypeScript as `string`.
+ */
+export type SecretString = string;

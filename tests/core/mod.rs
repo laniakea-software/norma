@@ -1,4 +1,5 @@
 mod bindings;
+mod commands;
 mod constants;
 mod env;
 mod fixtures;

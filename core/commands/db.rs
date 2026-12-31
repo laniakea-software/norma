@@ -6,7 +6,7 @@ use serde::Serialize;
 use specta::Type;
 use tauri::{AppHandle, Emitter, State};
 
-use super::{config_store, db_path, vault_err, with_db};
+use super::{config_store, db_path, vault_err, with_db, SecretString};
 use crate::constants::DB_FILE_NAME;
 use crate::services::config::ConfigUpdate;
 use crate::services::db::Database;
@@ -24,7 +24,7 @@ pub type DbState = Mutex<Option<Database>>;
 /// flag drifted by an interrupted operation self-heals on the next launch.
 #[app_command]
 #[specta::specta]
-pub fn open_db(app: AppHandle, state: State<DbState>, password: Option<String>) -> Result<(), String> {
+pub fn open_db(app: AppHandle, state: State<DbState>, password: Option<SecretString>) -> Result<(), String> {
     let path = db_path(&app)?;
     let (key, key_file) = unlock_key(&path, password.as_deref()).map_err(vault_err)?;
     let db = Database::open(&path, key.as_deref()).map_err(|e| e.to_string())?;
@@ -98,7 +98,7 @@ pub fn open_existing_db(
     app: AppHandle,
     state: State<DbState>,
     path: String,
-    password: Option<String>,
+    password: Option<SecretString>,
 ) -> Result<(), String> {
     let db_path = std::path::Path::new(&path).join(DB_FILE_NAME);
     if !db_path.exists() {
@@ -129,7 +129,12 @@ pub fn open_existing_db(
 /// needed to reopen the copy for verification.
 #[app_command]
 #[specta::specta]
-pub fn move_db(app: AppHandle, state: State<DbState>, new_dir: String, password: Option<String>) -> Result<(), String> {
+pub fn move_db(
+    app: AppHandle,
+    state: State<DbState>,
+    new_dir: String,
+    password: Option<SecretString>,
+) -> Result<(), String> {
     let new_path = std::path::Path::new(&new_dir).join(DB_FILE_NAME);
     let path = db_path(&app)?;
     let (key, key_file) = unlock_key(&path, password.as_deref()).map_err(vault_err)?;

@@ -3,7 +3,7 @@ use norma_macros::app_command;
 use tauri::{AppHandle, State};
 
 use super::db::DbState;
-use super::{config_store, db_path, vault_err, with_db};
+use super::{config_store, db_path, vault_err, with_db, SecretString};
 use crate::services::biometrics;
 use crate::services::db::Database;
 use crate::services::vault::{delete_key_file, generate_dek, read_key_file, unwrap_dek, wrap_dek, write_key_file};
@@ -18,7 +18,7 @@ use crate::services::vault::{delete_key_file, generate_dek, read_key_file, unwra
 /// unlock: the keychain item is deleted and the config flag cleared.
 #[app_command]
 #[specta::specta]
-pub fn set_password(app: AppHandle, state: State<DbState>, password: String) -> Result<(), String> {
+pub fn set_password(app: AppHandle, state: State<DbState>, password: SecretString) -> Result<(), String> {
     let path = db_path(&app)?;
     let dek = generate_dek().map_err(vault_err)?;
     let key_file = wrap_dek(&dek, &password).map_err(vault_err)?;
@@ -43,7 +43,7 @@ pub fn set_password(app: AppHandle, state: State<DbState>, password: String) -> 
 /// stays valid and the database file is not touched.
 #[app_command]
 #[specta::specta]
-pub fn update_password(app: AppHandle, current: String, new_password: String) -> Result<(), String> {
+pub fn update_password(app: AppHandle, current: SecretString, new_password: SecretString) -> Result<(), String> {
     let path = db_path(&app)?;
     let key_file = read_key_file(&path)
         .map_err(vault_err)?
@@ -62,7 +62,7 @@ pub fn update_password(app: AppHandle, current: String, new_password: String) ->
 /// so the keychain item is deleted and the config flag cleared.
 #[app_command]
 #[specta::specta]
-pub fn remove_password(app: AppHandle, state: State<DbState>, password: String) -> Result<(), String> {
+pub fn remove_password(app: AppHandle, state: State<DbState>, password: SecretString) -> Result<(), String> {
     let path = db_path(&app)?;
     let key_file = read_key_file(&path)
         .map_err(vault_err)?

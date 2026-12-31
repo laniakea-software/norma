@@ -7,7 +7,7 @@ use specta::Type;
 use tauri::{AppHandle, Emitter, Manager};
 
 use super::db::DbState;
-use super::{biometric_err, config_store, db_path, vault_err};
+use super::{biometric_err, config_store, db_path, vault_err, SecretString};
 use crate::services::biometrics;
 use crate::services::db::Database;
 use crate::services::vault::read_key_file;
@@ -48,7 +48,7 @@ pub fn get_biometric_status(app: AppHandle) -> BiometricStatus {
 /// Requires password protection to be enabled.
 #[app_command]
 #[specta::specta]
-pub fn enable_biometric_unlock(app: AppHandle, password: String) -> Result<(), String> {
+pub fn enable_biometric_unlock(app: AppHandle, password: SecretString) -> Result<(), String> {
     let path = db_path(&app)?;
     let key_file = read_key_file(&path)
         .map_err(vault_err)?
