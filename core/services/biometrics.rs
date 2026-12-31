@@ -2,11 +2,13 @@ use std::fmt;
 
 use zeroize::Zeroizing;
 
+#[cfg(target_os = "macos")]
 use crate::constants::KEYCHAIN_SERVICE;
 use crate::services::vault::{unwrap_dek, KeyFile, VaultError, DEK_LEN};
 
 /// Keychain account of the DEK item (the service is `KEYCHAIN_SERVICE`). The item identity is
 /// deliberately not tied to the database path: a moved database keeps the same DEK.
+#[cfg(target_os = "macos")]
 const KEYCHAIN_ACCOUNT: &str = "db_dek";
 
 // Security.framework status codes (SecBase.h). Stable ABI constants, defined here because
@@ -133,6 +135,7 @@ pub fn dek_from_vec(bytes: Vec<u8>) -> Result<Zeroizing<[u8; DEK_LEN]>, Biometri
 /// - `read_dek`: unchanged; the ACL triggers the system prompt and invalidates the item
 ///   when the enrolled fingerprints change.
 /// - `gate_available`: keep the LAContext preflight (it does not prompt).
+///
 /// Only this file (and its fake in tests) should need to change.
 pub trait BiometricStore {
     fn store_dek(&self, dek: &[u8; DEK_LEN]) -> Result<(), BiometricError>;

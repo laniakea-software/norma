@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use norma_lib::commands::db::DbState;
-use norma_lib::mcp::{self, McpServerState, McpTool, ToolRegistration, ToolScope};
+use norma_lib::mcp::{self, McpServerState, McpTool, ToolDispatch, ToolRegistration, ToolScope};
 use norma_lib::models::api_key::ApiKeyScope;
 use norma_lib::services::api_keys::ApiKeyStore;
 use norma_lib::services::db::Database;
@@ -12,7 +12,7 @@ use rmcp::transport::StreamableHttpClientTransport;
 use rmcp::ServiceExt;
 use serde_json::json;
 use tauri::test::MockRuntime;
-use tauri::{AppHandle, Manager};
+use tauri::Manager;
 
 fn test_db(tag: &str) -> (Database, PathBuf) {
     let dir = std::env::temp_dir().join(format!("norma-mcp-test-{}-{}", tag, std::process::id()));
@@ -254,9 +254,7 @@ async fn sync_reconciles_with_desired_state() {
 fn demo_tools() -> Vec<McpTool<MockRuntime>> {
     let mut tools = Vec::new();
     for registration in mcp::all_tools() {
-        let dispatch: Arc<
-            dyn Fn(&AppHandle<MockRuntime>, serde_json::Value) -> Result<serde_json::Value, String> + Send + Sync,
-        > = match registration.name {
+        let dispatch: ToolDispatch<MockRuntime> = match registration.name {
             "list_examples" => Arc::new(norma_lib::commands::examples::__mcp_dispatch__list_examples::<MockRuntime>),
             "create_example" => Arc::new(norma_lib::commands::examples::__mcp_dispatch__create_example::<MockRuntime>),
             // Other registered tools are exercised through the production (Wry) path and the

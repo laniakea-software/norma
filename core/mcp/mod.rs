@@ -28,19 +28,23 @@ pub use registry::{all_tools, ToolRegistration, ToolScope};
 use crate::commands::db::DbState;
 use auth::{AuthContext, AuthenticatedKey};
 
+/// The command invocation a tool dispatches through, bound to a tauri runtime.
+///
+/// The async-compatibility boundary: boxed-future support for async commands
+/// later changes this type, the macro, and the `call_tool` call site — all
+/// internal code.
+pub type ToolDispatch<R> =
+    Arc<dyn Fn(&AppHandle<R>, serde_json::Value) -> Result<serde_json::Value, String> + Send + Sync>;
+
 /// A tool served over MCP, bound to a tauri runtime. Production builds these
 /// from the static registry (Wry); tests build them from the macro-generated
 /// runtime-generic dispatch fns.
-///
-/// `dispatch` is the async-compatibility boundary: boxed-future support for
-/// async commands later changes this type, the macro, and the `call_tool` call
-/// site — all internal code.
 pub struct McpTool<R: Runtime> {
     pub name: &'static str,
     pub description: &'static str,
     pub scope: ToolScope,
     pub input_schema: serde_json::Value,
-    pub dispatch: Arc<dyn Fn(&AppHandle<R>, serde_json::Value) -> Result<serde_json::Value, String> + Send + Sync>,
+    pub dispatch: ToolDispatch<R>,
 }
 
 /// Managed state tracking the running server. The task generation counter prevents a stopping task from clearing a

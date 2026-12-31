@@ -226,15 +226,16 @@ pub fn effective_key_file(db_path: &Path) -> Result<Option<KeyFile>, VaultError>
     }
 }
 
+/// The outcome of `unlock_key`: the unwrapped DEK and the sidecar key file it came from, each `None` for a
+/// plaintext database without a sidecar.
+pub type UnlockedKey = (Option<Zeroizing<[u8; DEK_LEN]>>, Option<KeyFile>);
+
 /// Resolve the DEK for the database at `db_path` from its sidecar key file.
 ///
 /// Returns the unwrapped DEK and the key file it came from. When a valid sidecar exists, `password` is required and
 /// unwraps the DEK. Without one the database is plaintext and `password` is ignored — unless the file looks encrypted,
 /// in which case it is unrecoverable without its key file (`KeyFileMissing`).
-pub fn unlock_key(
-    db_path: &Path,
-    password: Option<&str>,
-) -> Result<(Option<Zeroizing<[u8; DEK_LEN]>>, Option<KeyFile>), VaultError> {
+pub fn unlock_key(db_path: &Path, password: Option<&str>) -> Result<UnlockedKey, VaultError> {
     match effective_key_file(db_path)? {
         Some(kf) => {
             let pw = password.ok_or(VaultError::PasswordRequired)?;
